@@ -1,0 +1,329 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{booktabs,tabularx,array,longtable}
+\usepackage{xcolor,listings,enumitem,titlesec,fancyhdr,tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,shapes.geometric}
+\usepackage[hidelinks]{hyperref}
+\definecolor{acc}{HTML}{1F5F8B}
+\definecolor{codebg}{HTML}{F4F6F8}
+\definecolor{good}{HTML}{E5F4E4}
+\definecolor{warn}{HTML}{F9EEDA}
+\definecolor{bad}{HTML}{FBEBEB}
+\definecolor{boxa}{HTML}{E7F1FB}
+\definecolor{boxb}{HTML}{EFEDFF}
+\definecolor{boxc}{HTML}{F0EFEC}
+\titleformat{\section}{\large\bfseries\color{acc}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\setlength{\parskip}{0.45em}\setlength{\parindent}{0pt}\setlength{\emergencystretch}{3em}
+\setlist{itemsep=0.15em,topsep=0.25em}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},frame=single,rulecolor=\color{codebg},
+  breaklines=true,columns=fullflexible,keepspaces=true,showstringspaces=false,upquote=true,
+  literate={-}{{\char45}}1,aboveskip=0.5em,belowskip=0.6em}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.22}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize NCBI and EBI data for the project}\fancyfoot[R]{\footnotesize\thepage}
+\newtcolorbox{keypoint}{colback=good,colframe=good,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{caution}{colback=warn,colframe=warn,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+\begin{document}
+
+{\LARGE\bfseries\color{acc} NCBI and EBI data for the project}\\[0.3em]
+{\large How sequence databases are organised, what we have downloaded, and what suits the research}\\[0.2em]
+{\small e21-4yp Computational Modelling of Bias in Nanopore DNA Sequencing \textbullet{} 29 November 2026}
+
+\vspace{0.5em}
+\begin{keypoint}
+\textbf{In short.} NCBI (USA), EBI's ENA (Europe) and DDBJ (Japan) share one archive of public sequence data
+(INSDC), so a data set has the same content in all three. Data are stored as linked records: a
+\textbf{BioProject} (the study) has \textbf{BioSamples} (the material), which have \textbf{SRA experiments and
+runs} (the raw reads); finished genomes are \textbf{assemblies} made of \textbf{nucleotide} records, all tied to
+the \textbf{Taxonomy}. So far we have downloaded the NCBI taxonomy, 3 Ulva chloroplast genomes, 530 reference
+genome assemblies (4.2 Gb) for our reference set, 3 prebuilt Kraken2 databases built from NCBI RefSeq, and the
+metadata of about 4,600 Nanopore mock community runs. The most important gap: \textbf{no public Kraken2 database
+contains Ulva}, so our own reference set is the only database that can recognise the host.
+\end{keypoint}
+
+%=====================================================================
+\section{One archive, three doors: INSDC}
+The International Nucleotide Sequence Database Collaboration (INSDC) is three archives that exchange all
+submissions every day: \textbf{NCBI} (GenBank, SRA, BioProject, BioSample), \textbf{ENA} at EMBL-EBI, and
+\textbf{DDBJ}. A run submitted to ENA appears in NCBI SRA and the other way round. The first letters of an
+accession tell you where it was submitted, not where you can get it.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{L{3.4cm}L{2.2cm}L{2.2cm}L{2.2cm}Y}
+\toprule
+\textbf{Record} & \textbf{NCBI} & \textbf{ENA (EBI)} & \textbf{DDBJ} & \textbf{Example from this project}\\
+\midrule
+Study / project & PRJNA & PRJEB & PRJDB & PRJNA630658 (BEI mock B, Nanopore)\\
+Sample & SAMN & SAMEA & SAMD & SAMEA118778372\\
+SRA study & SRP & ERP & DRP & \\
+SRA sample & SRS & ERS & DRS & \\
+SRA experiment (library) & SRX & ERX & DRX & SRX8259720 (HM-276D, SQK-LSK109)\\
+SRA run (data files) & SRR & ERR & DRR & SRR11700264; ERR2887847 (Zymo EVEN)\\
+Genome assembly & GCA\_ (GenBank), GCF\_ (RefSeq) & same & same & GCF\_000973105.1 (\emph{Zobellia})\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+%=====================================================================
+\section{How a data set is organised}
+\begin{center}
+\begin{tikzpicture}[
+  font=\footnotesize, node distance=5mm and 7mm,
+  rec/.style={draw=acc!70, fill=boxa, rounded corners=2pt, align=center, minimum width=27mm, minimum height=9mm, inner sep=3pt},
+  gen/.style={draw=violet!60, fill=boxb, rounded corners=2pt, align=center, minimum width=27mm, minimum height=9mm, inner sep=3pt},
+  tax/.style={draw=black!50, fill=boxc, rounded corners=2pt, align=center, minimum width=27mm, minimum height=9mm, inner sep=3pt},
+  ar/.style={-{Stealth[length=2mm]}, draw=black!60},
+  lab/.style={font=\scriptsize\itshape, text=black!65}]
+% raw data branch
+\node[rec] (bp) {\textbf{BioProject}\\PRJNA / PRJEB\\study, purpose, paper};
+\node[rec, below=of bp] (bs) {\textbf{BioSample}\\SAMN / SAMEA\\material + attributes};
+\node[rec, below=of bs] (sx) {\textbf{SRA Experiment}\\SRX / ERX\\library: kit, strategy,\\platform, instrument};
+\node[rec, below=of sx] (sr) {\textbf{SRA Run}\\SRR / ERR\\one sequencing run};
+\node[rec, below=of sr, fill=good] (fi) {\textbf{Files}\\.sra $\rightarrow$ FASTQ\\submitted FAST5 / POD5};
+\draw[ar] (bp) -- node[lab, right]{1 : many} (bs);
+\draw[ar] (bs) -- node[lab, right]{1 : many} (sx);
+\draw[ar] (sx) -- node[lab, right]{1 : many} (sr);
+\draw[ar] (sr) -- (fi);
+% genome branch
+\node[gen, right=46mm of bs] (as) {\textbf{Genome assembly}\\GCA\_ / GCF\_\\level: contig $\ldots$ complete};
+\node[gen, below=of as] (nu) {\textbf{Nucleotide}\\NC\_, NZ\_, CP, JA$\ldots$\\chromosome, plasmid,\\organelle, contig};
+\node[gen, below=of nu] (pr) {\textbf{Protein}\\WP\_, NP\_, XP\_\\annotated genes};
+\node[gen, below=of pr, fill=good] (gf) {\textbf{Files}\\genomic.fna, protein.faa,\\gff, gbff};
+\draw[ar] (as) -- node[lab, right]{1 : many} (nu);
+\draw[ar] (nu) -- node[lab, right]{annotation} (pr);
+\draw[ar] (pr) -- (gf);
+\draw[ar, dashed] (bp.east) -| node[lab, above, pos=0.3]{a project can also hold assemblies} (as.north);
+\draw[ar, dashed] (bs.east) -- node[lab, below, align=center]{sample a genome\\came from} (as.west);
+% taxonomy
+\node[tax, right=12mm of nu, minimum width=24mm] (tx) {\textbf{Taxonomy}\\taxid, e.g.\\3118 = \emph{Ulva}\\1235509 = synthetic\\metagenome};
+\draw[ar, black!40] (tx.north) |- (as.east);
+\draw[ar, black!40] (tx.south) |- (pr.east);
+\node[lab, below=14mm of tx, align=center] {every sample, assembly\\and sequence carries\\a taxid};
+% labels
+\node[below=2mm of fi, font=\small\bfseries, text=acc] {Raw sequencing data};
+\node[below=2mm of gf, font=\small\bfseries, text=violet!80] {Finished genomes and genes};
+\end{tikzpicture}
+\end{center}
+\textbf{Reading the diagram.} Raw reads are reached from the left chain: a study has samples, a sample is
+sequenced as one or more libraries (experiments), each library is sequenced in one or more runs, and only a run
+has data files. Finished genomes are the right chain: an assembly is a set of nucleotide records whose genes are
+protein records. Both chains point to the Taxonomy.
+
+%=====================================================================
+\section{Dataset types}
+\subsection{Raw sequencing reads (SRA at NCBI, ENA at EBI)}
+The Sequence Read Archive keeps the reads of every public sequencing run. Five fields of the experiment describe
+\emph{what kind} of data a run is; read them before using any run:
+\begin{center}\small
+\begin{tabularx}{\linewidth}{L{2.6cm}L{4.6cm}Y}
+\toprule
+\textbf{Field} & \textbf{Common values} & \textbf{What this project needs}\\
+\midrule
+Platform / instrument & OXFORD\_NANOPORE (MinION, GridION, PromethION), ILLUMINA, PACBIO\_SMRT & Oxford Nanopore\\
+Library strategy & WGS (shotgun), AMPLICON (e.g.\ 16S), RNA-Seq, Targeted-Capture, OTHER & WGS\\
+Library source & GENOMIC (one organism), METAGENOMIC (mixture), SYNTHETIC, TRANSCRIPTOMIC & METAGENOMIC or GENOMIC\\
+Library selection & RANDOM, PCR, RT-PCR, size fractionation, unspecified & RANDOM (no PCR bias added)\\
+Library construction protocol & free text: kit (SQK-LSK109/110/114), flow cell (R9.4.1, R10.4.1), basecaller & R9.4.1 + LSK109/110 like our run\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\textbf{File forms of a run.} SRA converts uploads into its own \texttt{.sra} format; \texttt{fasterq-dump}
+turns that into FASTQ. SRA offers ``Normalized'' data (full per-base qualities) and ``SRA Lite'' (simplified
+quality scores). The original uploaded files (FAST5/POD5 raw signal, BAM) are kept only when the submitter sent
+them; ENA lists them as \emph{submitted files}, with \texttt{submitted\_format = OXFORDNANOPORE\_NATIVE} for raw
+Nanopore signal.
+\begin{caution}
+\textbf{Why this matters here.} Quality scores and basecalling are factors of the bias pipeline. Check that
+downloaded FASTQ has varying quality characters (not one constant value from SRA Lite), and prefer runs whose raw
+signal is available, because only those can be re-basecalled with Guppy, Dorado and Bonito.
+\end{caution}
+
+\subsection{Genome assemblies (NCBI Assembly, via NCBI Datasets)}
+An assembly is a genome put together from reads. Two copies of the same assembly can exist:
+\begin{itemize}
+\item \textbf{GenBank} (\texttt{GCA\_}): the submitter's version, as deposited (all INSDC assemblies).
+\item \textbf{RefSeq} (\texttt{GCF\_}): NCBI's curated, consistently annotated copy of selected assemblies.
+  Our reference set has 518 RefSeq and 12 GenBank-only assemblies (all algae, including every Ulva genome).
+\end{itemize}
+\textbf{Assembly level} says how complete it is, from best to worst: \emph{Complete genome} (all chromosomes
+gap-free), \emph{Chromosome} (chromosomes placed, gaps allowed), \emph{Scaffold} (contigs ordered with gaps), and
+\emph{Contig} (unordered pieces). Lower levels miss parts of the genome (often repeats and rRNA operons) and are more
+likely to carry contamination. \textbf{Reference genome} is NCBI's label for the one assembly chosen to stand for a
+species (\texttt{--reference} in \texttt{datasets} downloads only those). Files per assembly:
+\texttt{*\_genomic.fna} (DNA), \texttt{protein.faa}, \texttt{genomic.gff} (annotation), \texttt{*.gbff} (GenBank
+flat file), and \texttt{assembly\_data\_report.jsonl} (metadata: level, size, GC, source).
+
+\subsection{Individual sequences (NCBI Nucleotide and Protein)}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{L{2.4cm}Y L{5.2cm}}
+\toprule
+\textbf{Prefix} & \textbf{Meaning} & \textbf{Example}\\
+\midrule
+NC\_ & RefSeq complete molecule (chromosome, plasmid, organelle) & NC\_043860.1 \emph{Ulva mutabilis} chloroplast\\
+NZ\_ & RefSeq copy of a whole-genome-shotgun record or contig & NZ\_AQHJ01000002.1 \emph{Pseudoalteromonas ulvae}\\
+NW\_, NT\_ & RefSeq scaffolds & \\
+CP, AP, LR $\ldots$ & GenBank complete sequences & \\
+4 letters + 8 digits & GenBank whole-genome-shotgun contigs (e.g.\ JA\ldots, CA\ldots) & \\
+WP\_, NP\_, XP\_, YP\_ & RefSeq proteins (WP\_ = non-redundant bacterial protein shared by many genomes) & \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Taxonomy}
+Every organism has a numeric \textbf{taxid} in a tree (\texttt{nodes.dmp}: parent and rank; \texttt{names.dmp}:
+names; \texttt{merged.dmp}: old taxids that now point to new ones; \texttt{delnodes.dmp}: deleted taxids).
+Classifiers report taxids, so all databases and summaries must use one consistent taxonomy. Special taxa matter for
+searching: \emph{synthetic metagenome} (1235509) for mock communities, \emph{metagenome} (256318) and environment
+metagenomes (``marine metagenome'', ``bovine gut metagenome'') for mixed samples. The host clade in this project is
+genus \emph{Ulva} (3118), class Ulvophyceae, phylum Chlorophyta (3041).
+
+\subsection{Metadata records: BioProject and BioSample}
+A \textbf{BioProject} groups everything from one study (raw data, assemblies) and links the paper. A
+\textbf{BioSample} describes the biological material with \texttt{tag=value} attributes, following a
+\emph{package} (e.g.\ ``Metagenome or environmental'', MIxS) that sets the required fields (host, isolation
+source, collection date, location). Attributes are free text: product names, kits and lot numbers appear in
+different fields, or not at all.
+
+\subsection{Derived resources}
+\begin{itemize}
+\item \textbf{BLAST databases} (NCBI): \texttt{core\_nt} (nucleotide, the lab protocol's database), \texttt{nr}
+  (proteins), \texttt{refseq\_genomes}, \texttt{ref\_prok\_rep\_genomes}, and more; downloaded with
+  \texttt{update\_blastdb.pl}.
+\item \textbf{Classifier databases} built by other groups from NCBI data, e.g.\ the Kraken2 collections of the
+  Langmead lab (AWS), Kaiju, Metabuli and sylph databases. Their content is a snapshot of RefSeq at their build date.
+\end{itemize}
+
+%=====================================================================
+\section{EBI and the ENA}
+ENA holds the same raw-read records as SRA, organised as \emph{study} (PRJEB/ERP), \emph{sample}, \emph{experiment},
+\emph{run} and \emph{analysis}. Two things make it useful next to NCBI:
+\begin{enumerate}
+\item \textbf{File reports} list every file of a run: generated FASTQ (\texttt{fastq\_ftp}) and the files the
+  submitter uploaded (\texttt{submitted\_ftp}, \texttt{submitted\_format}, \texttt{submitted\_md5}). This is where
+  raw Nanopore signal shows up.
+\item A simple \textbf{Portal API} (plain HTTPS, no software to install):
+\end{enumerate}
+\begin{lstlisting}[language=bash]
+curl -s "https://www.ebi.ac.uk/ena/portal/api/filereport?accession=PRJEB29504&result=read_run&fields=run_accession,instrument_model,submitted_format,submitted_ftp,submitted_md5&format=tsv"
+\end{lstlisting}
+Other EBI resources (not used yet): MGnify (analysed metagenomes), UniProt (proteins), Ensembl (eukaryotic genomes).
+
+\subsection*{Tools used for each source}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{L{3.6cm}L{3.0cm}Y}
+\toprule
+\textbf{Tool} & \textbf{Source} & \textbf{Used here for}\\
+\midrule
+EDirect (\texttt{esearch}, \texttt{efetch}, \texttt{xtract}) & NCBI E-utilities & Ulva chloroplasts; SRA RunInfo and experiment XML of mock datasets\\
+NCBI Datasets (\texttt{datasets}) & NCBI Datasets API & 530 reference genome assemblies with proteins\\
+SRA Toolkit (\texttt{prefetch}, \texttt{fasterq-dump}) & NCBI SRA & downloading runs (tested on SRR28476581)\\
+\texttt{curl} + Portal API & ENA (EBI) & submitted files and raw signal of runs\\
+\texttt{curl} & NCBI FTP, AWS & taxonomy dump, Kraken2 databases\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+%=====================================================================
+\section{What we have downloaded}
+Everything is under \texttt{\textasciitilde/dna\_data/FYP/} (about 140 GB, mostly databases). Each folder has a
+\texttt{SOURCE.txt} with the URL or accessions and the date.
+\begin{center}\small
+\begin{tabularx}{\linewidth}{L{3.1cm}L{2.5cm}L{1.7cm}L{1.4cm}Y}
+\toprule
+\textbf{Data} & \textbf{Source, tool} & \textbf{Date} & \textbf{Size} & \textbf{Content and location}\\
+\midrule
+Seaweed MinION run (our own data) & lab (Google Drive) & 2024 run & 2.4 GB & 10 FAST5 files, 35,631 reads (R9.4.1, LSK110), live fast and Guppy 6.2.1 HAC FASTQ; \texttt{fast5\_*}, \texttt{fastq\_*}, \texttt{Basecall\_HAC\_output}\\
+NCBI taxonomy & NCBI FTP, curl & 25 Nov 2026 & 539 MB & taxdump (nodes, names, merged, delnodes); \texttt{databases/taxonomy}\\
+Ulva chloroplast genomes & NCBI Nucleotide, efetch & 25 Nov 2026 & 0.3 MB & NC\_029040.1 (\emph{U. fasciata}), NC\_042255.1 (\emph{U. lactuca}), NC\_043860.1 (\emph{U. mutabilis}); \texttt{references/ulva\_chloroplast}\\
+Test reference set & NCBI, efetch / datasets & 25 Nov 2026 & 14 MB & 2 bacteria (GCF\_000973105.1 \emph{Zobellia galactanivorans}, GCF\_007988745.1 \emph{Pseudoalteromonas atlantica}) + the 3 chloroplasts; \texttt{databases/refset\_test}\\
+Reference set genomes & NCBI Datasets & 29 Nov 2026 & 6.5 GB & 530 reference assemblies of 23 taxa (+ proteins), 4.2 Gb of sequence; \texttt{databases/refset\_genomes} (Section 6.1)\\
+Ulva host reference & from the reference set & 29 Nov 2026 & 0.4 GB & 5 Ulva assemblies, 66,743 sequences; \texttt{references/ulva\_refset}\\
+Kraken2 Standard-8, Standard-16 & AWS (Langmead lab), curl & 25 Nov 2026 & 8.1 + 16 GB & RefSeq archaea, bacteria, viral, plasmid, human, UniVec\_Core, build 22 Oct 2026, capped at 8 / 16 GB; \texttt{databases/refdb/standard\_*}\\
+Kraken2 PlusPFP-16 & AWS (Langmead lab), curl & 25 Nov 2026 & 16 GB & Standard + protozoa, fungi, plants, capped at 16 GB; \texttt{databases/refdb/pluspfp\_16gb}\\
+Mock community metadata & NCBI SRA (EDirect) + ENA API & 29 Nov 2026 & 5 MB & RunInfo of 4,610 Nanopore WGS runs, XML of 982 experiments, ENA file reports, ranked candidates; \texttt{mock\_datasets/search\_*}. No mock reads kept yet.\\
+Basecaller models & ONT (not NCBI) & Nov 2026 & 12 GB & Guppy 6.2.1 / 6.5.7, Dorado 0.9.6 and Bonito R9.4.1 models; \texttt{\textasciitilde/tools}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\textbf{Built locally from these} (not downloaded): one database per classifier from the reference set
+(\texttt{databases/refdb/refset}, building now; then \texttt{refset\_nohost}), labelled search databases for
+BLAST, LAST, MMseqs2 and DIAMOND, and small test databases.
+
+%=====================================================================
+\section{What suits the research}
+\subsection{The reference set (530 assemblies)}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{L{2.6cm}r L{3.3cm}r L{2.0cm}Y}
+\toprule
+\textbf{Group} & \textbf{Assemblies} & \textbf{Levels} & \textbf{Mb} & \textbf{GC \%} & \textbf{Notes}\\
+\midrule
+Host: \emph{Ulva} & 5 & 1 chromosome, 3 scaffold, 1 contig & 397 & 52--57.5 & GenBank only: \emph{U. prolifera} (chromosome level), \emph{U. compressa}, \emph{U. armoricana}, \emph{U. mutabilis}, \emph{U. partita} (1.1 Mb only: partial)\\
+Green algae (decoys) & 2 & chromosome & 124 & 59.5--64 & \emph{Chlamydomonas reinhardtii}, \emph{Ostreococcus tauri}\\
+Brown, red algae, diatom & 8 & 2 chromosome, 1 scaffold, 5 contig & 1,452 & 49--71.5 & \emph{Ectocarpus} (3), \emph{Saccharina japonica}, \emph{Pyropia} (3), \emph{Phaeodactylum}\\
+Bacteria (17 genera) & 515 & 182 complete, 14 chromosome, 120 scaffold, 199 contig & 2,272 & 29--68 & Vibrio 183 (36\%), Pseudoalteromonas 58, Marinomonas 42, Roseovarius 40, Maribacter 37, \ldots\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Suitability of each resource}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{L{3.0cm}Y Y}
+\toprule
+\textbf{Resource} & \textbf{Good for} & \textbf{Limits for this project}\\
+\midrule
+Reference set (\texttt{refset}) & The only database with the host: fair comparison of 12 classifiers on identical content; host and marine bacteria together, as in the sample. & Database composition is uneven (Vibrio 36\% of bacterial genomes): classifiers may over-assign to Vibrio. Contig-level genomes can hold contamination. Ulva genomes are GenBank drafts; \emph{U. partita} is partial.\\
+\texttt{refset\_nohost} & Measures what happens when the host is missing from the database (a common real situation). & Same as above.\\
+Ulva chloroplasts & Host mapping; organelle reads are many copies per cell, so a sensitive host signal. & Organelle only: host share from chloroplast reads alone is inflated relative to nuclear DNA.\\
+Kraken2 Standard-8 / 16 & What most users run: realistic default. & No plants or algae at all: host reads stay unclassified, so microbes look more abundant. Size caps drop k-mers.\\
+Kraken2 PlusPFP-16 & Tests whether a ``plants included'' database helps. & 57\% of its content is land plants (e.g.\ wheat); green algae are 0.08\%, one species (\emph{Chlamydomonas reinhardtii}); \textbf{no Ulva}. Host reads may be misassigned to land plants or Chlamydomonas.\\
+NCBI taxonomy & Rolls every classifier's output up to the same ranks. & Prebuilt databases use their own (older) taxonomy; merged taxids are handled, deleted ones are lost.\\
+Mock community metadata & Shortlist of known-composition Nanopore data sets (see the mock community guide). & Metadata only; the chosen runs still need downloading and checking.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Most suitable mock community data sets so far}
+From the ranked search (details and criteria in \texttt{docs/mock\_community\_dataset\_guide.pdf}):
+\begin{itemize}
+\item \textbf{PRJEB32674}: ZymoBIOMICS DNA standard (D6305/D6306), R9.4.1, SQK-LSK109, raw signal available --- the
+  closest match to our run (known DNA composition, same chemistry, can be re-basecalled).
+\item \textbf{PRJEB48692}: Zymo HMW DNA standard, R9.4.1, raw signal available, MinION and PromethION.
+\item \textbf{PRJNA630658}: BEI HM-276D / HM-277D (even and staggered DNA mixes), R9.4.1, SQK-LSK109.
+\item \textbf{PRJNA682390}: Zymo DNA spiked with human / HeLa DNA, R9.4.1 (rapid kit) --- a known host:microbe ratio.
+\item Fallback (cells): \textbf{PRJEB29504}, Zymo EVEN and LOG cell standards on GridION and PromethION with raw signal.
+\end{itemize}
+
+\subsection{Gaps to close}
+\begin{enumerate}
+\item \textbf{Confirm the seaweed species} (rbcL / tufA marker reads against NCBI). Every host-related choice above
+  assumes \emph{Ulva}; the sample is recorded only as ``green seaweed, Jaffna''.
+\item \textbf{Balance the reference set} (e.g.\ at most N genomes per genus) or keep the imbalance as a deliberate
+  factor, and record which.
+\item \textbf{core\_nt} for BLAST (the lab protocol's database) is not downloaded (263 GB compressed); ask the
+  server admins about disk space first.
+\item \textbf{Download and check} two or three mock data sets from the list above, with their member genomes as a
+  truth database.
+\end{enumerate}
+
+%=====================================================================
+\section*{Glossary}
+\small
+\begin{tabularx}{\linewidth}{L{3.2cm}Y}
+\textbf{INSDC} & The NCBI--ENA--DDBJ collaboration; one shared archive.\\
+\textbf{RefSeq / GenBank} & NCBI's curated copies (GCF\_, NC\_, WP\_) / the submitted records (GCA\_, CP, \ldots).\\
+\textbf{Run, experiment} & A run is one sequencing run with data files; an experiment is the library it came from.\\
+\textbf{WGS, AMPLICON} & Shotgun sequencing of all DNA / sequencing of PCR-amplified marker genes (e.g.\ 16S).\\
+\textbf{Assembly level} & Complete genome $>$ chromosome $>$ scaffold $>$ contig.\\
+\textbf{Reference genome} & The one assembly NCBI picks to represent a species.\\
+\textbf{taxid} & Numeric identifier of a taxon in the NCBI Taxonomy.\\
+\textbf{Raw signal} & Nanopore current traces (FAST5, POD5); needed to re-basecall.\\
+\end{tabularx}
+
+\end{document}

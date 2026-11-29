@@ -119,6 +119,10 @@ model with every factor as a main effect (`--interactions` adds two-way terms).
 | `bin/build_blast_db.py` | Labelled search databases (`group|id` headers) for blastn, LAST, MMseqs2, DIAMOND |
 | `bin/build_classifier_dbs.sh` | One database per classifier (12) from one reference set |
 | `bin/download_databases.sh`, `bin/refset_taxa.tsv` | Reference databases (refdb levels): reference set ± host built for every tool, Kraken2 prebuilt, NCBI core_nt; run detached with `setsid nohup ... &` |
+| `docs/ncbi_ebi_data_guide.pdf` (+ `.tex`) | How NCBI / ENA data are organised (INSDC, BioProject → BioSample → SRA, assemblies, taxonomy), what has been downloaded, what suits the research |
+| `docs/mock_community_dataset_guide.pdf` (+ `.tex`) | How to find, read and download Nanopore mock community data from NCBI; DNA vs cell mocks; success criteria |
+| `bin/find_mock_datasets.sh`, `bin/mock_datasets.py` | SRA search + metadata (RunInfo, experiment XML, BioSample attributes, ENA submitted files) → ranked `candidates.tsv` |
+| `bin/download_mock_datasets.sh` | Download chosen runs (prefetch, vdb-validate, fasterq-dump, raw signal from ENA), resumable |
 | `bin/adapter_scan.py` | Share of reads with the LSK110 adapter left (5' end, 3' end, internal) |
 | `bin/reads2kreport.py` | Any classifier output (per-read taxids, CAMI binning, sylph profile) → Kraken-style report |
 | `bin/taxor_lineage.py` | Seven-rank lineages for taxor |

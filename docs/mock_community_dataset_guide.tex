@@ -1,0 +1,327 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{booktabs,longtable,tabularx,array}
+\usepackage{xcolor,listings,enumitem,titlesec,fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tcolorbox}
+\definecolor{acc}{HTML}{1F5F8B}
+\definecolor{codebg}{HTML}{F4F6F8}
+\definecolor{good}{HTML}{E5F4E4}
+\definecolor{warn}{HTML}{F9EEDA}
+\titleformat{\section}{\large\bfseries\color{acc}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\setlength{\parskip}{0.45em}\setlength{\parindent}{0pt}\setlength{\emergencystretch}{3em}
+\setlist{itemsep=0.15em,topsep=0.25em}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},frame=single,rulecolor=\color{codebg},
+  breaklines=true,breakatwhitespace=false,columns=fullflexible,keepspaces=true,showstringspaces=false,
+  xleftmargin=0.3em,xrightmargin=0.3em,aboveskip=0.5em,belowskip=0.6em,upquote=true,
+  literate={-}{{\char45}}1}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}\renewcommand{\arraystretch}{1.25}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize Mock community datasets from NCBI}\fancyfoot[R]{\footnotesize\thepage}
+\newtcolorbox{keypoint}{colback=good,colframe=good,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{caution}{colback=warn,colframe=warn,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+\begin{document}
+
+{\LARGE\bfseries\color{acc} Selecting mock community datasets from NCBI}\\[0.3em]
+{\large Finding, reading and downloading Oxford Nanopore mock community data for the composition-bias project}\\[0.2em]
+{\small e21-4yp Computational Modelling of Bias in Nanopore DNA Sequencing \textbullet{} 29 November 2026}
+
+\vspace{0.6em}
+\begin{keypoint}
+\textbf{The rule in one line.} Use \textbf{known DNA composition} mock communities (DNA mixed by the
+manufacturer) whenever they exist. Use \textbf{known cell composition} mocks (whole cells; the lab extracted the
+DNA) only as a fallback, because their observed composition carries DNA extraction bias on top of the
+sequencing and analysis bias this project measures.
+\end{keypoint}
+
+
+
+
+%=====================================================================
+\section{Why mock communities, and which kind}
+The seaweed run has no ground truth: nobody knows its true host--microbe composition. A mock community is a
+sample whose composition is known in advance, so every pipeline combination (basecaller, trimming, Q filter,
+classifier, reference database) can be scored as \emph{observed minus expected}. That turns the bias factors of
+Phase~1 into measured errors, and gives the McLaren-style per-taxon efficiencies needed for Phase~2.
+
+\subsection{Type 1: known DNA composition (first choice)}
+The manufacturer extracts each strain separately, quantifies the DNA and mixes it in stated proportions.
+The expected composition is given \emph{as DNA} (percentage of genomic DNA, or genome copies), which is what a
+sequencer sees. Differences between observed and expected come from library preparation, sequencing,
+basecalling and analysis only --- the parts of the workflow this project studies.
+
+\subsection{Type 2: known cell composition (fallback)}
+Whole cells are mixed in stated proportions and the user extracts the DNA. Gram-positive bacteria and yeasts lyse
+less easily than Gram-negative bacteria, so the extracted DNA is already skewed before sequencing. Expected
+values are given per cell; converting them to DNA needs genome sizes and copy numbers, and the extraction
+efficiency stays unknown. Use these only when no DNA mock fits a question, and model extraction as an extra
+(confounded) factor.
+
+\subsection{Products to look for}
+Always check the expected composition on the manufacturer's certificate of analysis for the lot used;
+proportions differ between products and lots, and some data sets mix several products.
+\begin{center}\small
+\begin{tabularx}{\linewidth}{L{3.6cm}L{1.3cm}Y}
+\toprule
+\textbf{Product (search terms)} & \textbf{Type} & \textbf{Notes for this project}\\
+\midrule
+ZymoBIOMICS Microbial Community DNA Standard (\texttt{D6305}, \texttt{D6306}) & DNA & 8 bacteria + 2 yeasts, even. The yeasts are the only eukaryotes in most mocks: the closest analogue of a eukaryotic host.\\
+ZymoBIOMICS DNA Standard II, log distribution (\texttt{D6311}) & DNA & Same strains in 10-fold steps: tests detection of rare taxa.\\
+ZymoBIOMICS HMW DNA Standard (\texttt{D6322}, \texttt{D6323}) & DNA & High-molecular-weight DNA made for long-read sequencing; the most common Nanopore DNA mock.\\
+ATCC MSA-1000, MSA-1001, MSA-1002, MSA-1003 & DNA & 10 or 20 strains, even (1000, 1002) or staggered (1001, 1003); wide GC range.\\
+BEI Resources HM-276D, HM-277D & DNA & Genomic DNA of 20 strains (mock community B), even / staggered.\\
+\midrule
+ZymoBIOMICS Microbial Community Standard (\texttt{D6300}), log (\texttt{D6310}) & cells & Same organisms as D6305 / D6311, as cells.\\
+ZymoBIOMICS Gut Microbiome Standard (\texttt{D6331}) & cells & 21 strains incl. archaea and fungi; cells.\\
+ATCC MSA-2002, MSA-2003, MSA-2006 & cells & Whole-cell versions of the ATCC mixes.\\
+\midrule
+Host-spiked mocks (e.g.\ mock + human or HeLa DNA) & either & Rare but the most relevant design: a known host:microbe ratio, like the seaweed sample.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+%=====================================================================
+\section{Tools}
+Everything below runs on the server without root. Most tools are already installed.
+\begin{center}\small
+\begin{tabularx}{\linewidth}{L{3.2cm}L{3.0cm}Y}
+\toprule
+\textbf{Tool} & \textbf{Where} & \textbf{Used for}\\
+\midrule
+NCBI EDirect 26.0 (\texttt{esearch}, \texttt{efetch}, \texttt{elink}, \texttt{xtract}) & env-analysis (installed) & Searching SRA, BioSample, BioProject, PubMed; fetching RunInfo and XML metadata.\\
+NCBI Datasets (\texttt{datasets}, \texttt{dataformat}) & env-analysis (installed) & Reference genomes of the mock members (the truth database).\\
+SRA Toolkit 3.4.1 (\texttt{prefetch}, \texttt{fasterq-dump}, \texttt{vdb-validate}) & conda env \texttt{sra} (installed, but \textbf{not} in \texttt{setup.sh}) & Downloading and checking runs.\\
+ENA Portal API (\texttt{curl}) & no install & The submitted files of a run (raw signal FAST5/POD5); ENA mirrors every SRA run.\\
+pigz & env-hostile (installed) & Fast compression of the FASTQ files.\\
+\midrule
+\textbf{To add:} \texttt{sra-tools} in env-analysis & \texttt{conda install -n env-analysis -c bioconda sra-tools} & So \texttt{setup.sh} rebuilds it for other users (then \texttt{./setup.sh --export}).\\
+\textbf{Optional:} \texttt{pysradb} & \texttt{pip} or bioconda & Python access to SRA metadata; not needed by the scripts.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Run \texttt{conda activate env-analysis} first, or use the scripts, which set \texttt{PATH} themselves.
+Optionally create an NCBI API key (NCBI account settings) and \texttt{export NCBI\_API\_KEY=...}: EDirect then
+allows 10 instead of 3 requests per second.
+
+%=====================================================================
+\section{Where the metadata lives}
+NCBI stores a sequencing data set as linked records. Each level answers different selection questions, so read
+all of them before accepting a data set.
+\begin{center}\small
+\begin{tabularx}{\linewidth}{L{2.6cm}L{3.0cm}Y}
+\toprule
+\textbf{Record (accession)} & \textbf{Fields to read} & \textbf{What it tells you}\\
+\midrule
+BioProject (PRJNA, PRJEB, PRJDB) & title, description, linked PubMed ID & Purpose of the study; the paper usually gives the product, lot and chemistry.\\
+BioSample (SAMN, SAMEA, SAMD) & organism, sample name, attributes (\texttt{tag=value}) & Product name or catalogue number, ``synthetic metagenome'' organism (taxid 1235509), host spike, isolation source.\\
+SRA Experiment (SRX, ERX, DRX) & title, design description, library construction protocol, strategy / selection / source, instrument & Kit (LSK109, LSK110, LSK114, RAD004), flow cell (R9.4.1 FLO-MIN106 vs R10.4.1), shotgun (WGS, RANDOM) vs amplicon.\\
+SRA Run (SRR, ERR, DRR) & spots, bases, average length, release date, file names & Depth and read length; file names often carry the basecaller model (e.g.\ \texttt{dna\_r10.4.1\_e8.2\_400bps\_sup@v4.2.0}).\\
+ENA submitted files & \texttt{submitted\_format}, \texttt{submitted\_ftp}, \texttt{submitted\_md5} & \texttt{OXFORDNANOPORE\_NATIVE} = raw signal was uploaded and can be re-basecalled.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\begin{caution}
+\textbf{Metadata is free text and often incomplete.} Chemistry, kit and basecaller version are missing from
+many records; product names appear as ``Zymo'', ``zymo\_hmw'' or ``Even-GridION''. Treat automatic
+classification as a shortlist and confirm the product, lot and chemistry in the paper or protocol fields.
+\end{caution}
+
+%=====================================================================
+\section{Finding mock community data sets by hand}
+\subsection{Build the query}
+Entrez queries combine terms with \texttt{AND}, \texttt{OR}, \texttt{NOT} and field tags in square brackets.
+The tags used here:
+\begin{itemize}
+\item \texttt{[All Fields]} searches titles, sample and library names and attributes: use it for product names.
+\item \texttt{[Organism]}: \texttt{"synthetic metagenome"[Organism]} catches mocks registered with that taxon.
+\item \texttt{[Platform]}: \texttt{"oxford nanopore"[Platform]}.
+\item \texttt{[Strategy]}: \texttt{"wgs"[Strategy]} keeps shotgun data and drops 16S amplicons.
+\item \texttt{[BioProject]}: all runs of a project, e.g.\ \texttt{PRJNA630658[BioProject]}; \texttt{[ACCN]} works for run and experiment accessions (\texttt{SRR...[ACCN]}) but matches nothing for a BioProject.
+\end{itemize}
+Search DNA products and cell products separately, so the type is clear from the start:
+\begin{lstlisting}[language=bash]
+conda activate env-analysis
+DNA='D6305[All Fields] OR D6306[All Fields] OR D6311[All Fields] OR D6322[All Fields] OR D6323[All Fields]
+ OR "community DNA standard"[All Fields] OR "HMW DNA"[All Fields] OR "MSA-1000"[All Fields]
+ OR "MSA-1001"[All Fields] OR "MSA-1002"[All Fields] OR "MSA-1003"[All Fields]
+ OR "HM-276D"[All Fields] OR "HM-277D"[All Fields]'
+CELLS='D6300[All Fields] OR D6310[All Fields] OR D6331[All Fields] OR "MSA-2002"[All Fields]
+ OR "MSA-2003"[All Fields] OR "MSA-2006"[All Fields] OR "microbial community standard"[All Fields]'
+BROAD='zymo[All Fields] OR "mock community"[All Fields] OR "synthetic metagenome"[Organism]'
+ONT='"oxford nanopore"[Platform] AND "wgs"[Strategy]'
+
+esearch -db sra -query "($DNA) AND $ONT"   | xtract -pattern ENTREZ_DIRECT -element Count
+esearch -db sra -query "($CELLS) AND $ONT" | xtract -pattern ENTREZ_DIRECT -element Count
+esearch -db sra -query "($BROAD) AND $ONT" | xtract -pattern ENTREZ_DIRECT -element Count
+\end{lstlisting}
+Product numbers alone miss data sets: the well-known Zymo EVEN/LOG runs with raw signal (PRJEB29504) are registered
+as organism ``metagenome'' with samples named only \texttt{Zymo-EVEN} and \texttt{Zymo-LOG}. Always add the broad
+terms, then sort the hits by type from the metadata (Section 3).
+
+\subsection{Get one table of runs (RunInfo)}
+\begin{lstlisting}[language=bash]
+esearch -db sra -query "($DNA) AND $ONT" | efetch -format runinfo > dna_runinfo.csv
+# columns: Run, spots, bases, avgLength, LibraryStrategy, LibrarySelection, LibrarySource,
+#          Platform, Model, BioProject, BioSample, ScientificName, SampleName, Study_Pubmed_id, ...
+python -c "import pandas as pd; d=pd.read_csv('dna_runinfo.csv'); \
+  print(d.groupby('BioProject').agg(runs=('Run','size'), gb=('bases',lambda x: x.sum()/1e9), \
+  model=('Model','first'), sample=('SampleName','first')).sort_values('gb', ascending=False).head(20))"
+\end{lstlisting}
+
+\subsection{Read the experiment and sample metadata}
+The SRA XML of an experiment contains the library protocol, instrument and every BioSample attribute:
+\begin{lstlisting}[language=bash]
+esearch -db sra -query "PRJNA630658[BioProject]" | efetch -format xml > exp.xml
+xtract -input exp.xml -pattern EXPERIMENT_PACKAGE -def "-" -element EXPERIMENT@accession \
+  -first EXPERIMENT/TITLE LIBRARY_CONSTRUCTION_PROTOCOL INSTRUMENT_MODEL SAMPLE/TITLE
+# -def "-" prints "-" for an empty field, so the columns stay aligned
+# e.g. SRX8259720  Oxford nanopore sequencing of HM-276D using the ligation sequencing kit (SQK-LSK109).
+#      -  GridION  Genomic DNA from Microbial Mock Community B (Even, High Concentration), v5.1H, ...
+xtract -input exp.xml -pattern EXPERIMENT_PACKAGE -element EXPERIMENT@accession \
+  -block SAMPLE_ATTRIBUTE -sep "=" -element TAG,VALUE
+\end{lstlisting}
+The BioProject description and the paper:
+\begin{lstlisting}[language=bash]
+esearch -db bioproject -query "PRJNA630658" | esummary \
+  | xtract -pattern DocumentSummary -element Project_Acc Project_Title Project_Description
+esearch -db bioproject -query "PRJNA630658" | elink -target pubmed | efetch -format abstract
+\end{lstlisting}
+
+\subsection{Check for raw signal}
+SRA converts Nanopore uploads to reads; the original FAST5/POD5 files are kept only when the submitter
+uploaded them, and the ENA (which mirrors SRA) lists them:
+\begin{lstlisting}[language=bash]
+curl -s "https://www.ebi.ac.uk/ena/portal/api/filereport?accession=PRJEB29504&result=read_run&fields=run_accession,instrument_model,submitted_format,submitted_ftp,submitted_md5&format=tsv"
+# submitted_format = OXFORDNANOPORE_NATIVE  ->  raw signal tarball (re-basecall with Guppy/Dorado/Bonito)
+\end{lstlisting}
+Raw signal matters here because basecaller and model are factors of the pipeline: without it a data set can only
+be used from the trimming stage on.
+
+%=====================================================================
+\section{Automating search and download}
+\subsection{Search, collect metadata and rank: \texttt{bin/find\_mock\_datasets.sh}}
+\begin{lstlisting}[language=bash]
+cd ~/e21-4yp-Computational-Modelling-of-Bias-in-Nanopore-DNA-Sequencing
+bin/find_mock_datasets.sh --out ~/dna_data/FYP/mock_datasets/search_$(date +%F)
+# extra filter, e.g. only recent data:  --query '2022:2030[Publication Date]'
+\end{lstlisting}
+The script runs five steps and keeps every intermediate file, so each decision can be checked:
+\begin{enumerate}
+\item \textbf{Search} SRA with all product names (both types) + \texttt{"synthetic metagenome"[Organism]},
+  limited to Oxford Nanopore WGS, and save the RunInfo table (\texttt{runinfo.csv}).
+\item \textbf{Prefilter} runs whose organism is ``synthetic metagenome'' or whose sample/library name mentions a
+  mock or product (many hits are real samples that only cite a mock as a control).
+\item \textbf{Fetch metadata}: SRA XML in batches of 100 experiments $\rightarrow$ \texttt{experiment.tsv}
+  (titles, study abstract, design, library protocol, instrument) and \texttt{sample\_attributes.tsv}.
+\item \textbf{Submitted files} per BioProject from ENA $\rightarrow$ \texttt{ena\_files.tsv} (raw signal check).
+\item \textbf{Classify and rank} (\texttt{bin/mock\_datasets.py}): mock type (dna / cells / unknown) from
+  product names, chemistry (R9.4.1 / R10.3 / R10.4.1), kit, basecaller, raw signal, host spike; a score from the
+  success criteria in Section~\ref{sec:criteria}. Outputs \texttt{runs.tsv} (one row per run) and
+  \texttt{candidates.tsv} (one row per BioProject and product, best first).
+\end{enumerate}
+EDirect and the script retry dropped connections (the NCBI connection from the server drops requests at times).
+
+\input{mock_results_table}
+
+\subsection{Download: \texttt{bin/download\_mock\_datasets.sh}}
+Put the chosen run accessions in a file (one per line) and start the download detached, so it keeps running
+after the SSH session closes:
+\begin{lstlisting}[language=bash]
+awk -F'\t' 'NR > 1 && $2 == "dna" && $4 == "R9.4.1" {print $9}' \
+    ~/dna_data/FYP/mock_datasets/search_2026-11-29/runs.tsv > ~/dna_data/FYP/mock_datasets/runs_selected.txt
+setsid nohup bin/download_mock_datasets.sh --list ~/dna_data/FYP/mock_datasets/runs_selected.txt --raw \
+    > ~/dna_data/FYP/mock_datasets/download.log 2>&1 < /dev/null &
+tail -f ~/dna_data/FYP/mock_datasets/download.log      # Ctrl-C stops watching, not the download
+\end{lstlisting}
+For each run the script saves the RunInfo row and experiment XML next to the data, runs
+\texttt{prefetch} $\rightarrow$ \texttt{vdb-validate} $\rightarrow$ \texttt{fasterq-dump} $\rightarrow$ compression,
+checks that the read count equals the SRA spot count, and with \texttt{-{}-raw} downloads the submitted raw signal
+from ENA and checks its MD5. Finished runs are skipped, so the same command resumes an interrupted download.
+Layout: \texttt{\textasciitilde/dna\_data/FYP/mock\_datasets/data/<BioProject>/<Run>/}.
+
+\subsection{Truth database: reference genomes of the members}
+The expected composition is only usable if every member has a reference genome. Download them with NCBI
+Datasets, one line per strain from the certificate of analysis, and build the classifier databases with the same
+script as the seaweed reference set:
+\begin{lstlisting}[language=bash]
+M=~/dna_data/FYP/mock_datasets/members_zymo_d6305 && mkdir -p $M/genomes $M/proteins
+datasets download genome taxon "Limosilactobacillus fermentum" --reference --include genome,protein --filename $M/lf.zip
+unzip -o $M/lf.zip -d $M/lf && cat $M/lf/ncbi_dataset/data/GC*/*.fna > $M/genomes/L_fermentum.fna   # repeat per member
+# members.tsv: name <TAB> group <TAB> taxid <TAB> accession   (one line per member)
+bin/build_classifier_dbs.sh --refset $M/members.tsv --genomes $M/genomes --proteins $M/proteins \
+  --taxonomy ~/dna_data/FYP/databases/taxonomy --out ~/dna_data/FYP/databases/refdb/mock_zymo_d6305
+# then add mock_zymo_d6305 under resources.refdbs in the config, as for refset
+\end{lstlisting}
+Zymo and ATCC also publish the genomes of their exact strains; prefer those over species reference genomes
+when available, and record which were used.
+
+%=====================================================================
+\section{Success criteria: quality and relevance}\label{sec:criteria}
+\subsection{Must pass (reject the data set otherwise)}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{L{3.6cm}Y L{3.8cm}}
+\toprule
+\textbf{Criterion} & \textbf{How to check} & \textbf{Pass}\\
+\midrule
+Known composition & Product and lot identified (sample attributes, protocol, paper); certificate gives expected abundances and their unit (DNA \% / genome copies / cells). & Expected table written down with its unit.\\
+Type & Product name $\rightarrow$ Section 1.3 table. & DNA mock; cells only as documented fallback.\\
+Shotgun Nanopore & \texttt{Platform} OXFORD\_NANOPORE, \texttt{LibraryStrategy} WGS, \texttt{LibrarySelection} RANDOM (not PCR / amplicon). & All three.\\
+Members resolvable & Every member has a reference genome (\texttt{datasets}). & 100\% of members.\\
+Enough data & \texttt{spots}, \texttt{bases} in RunInfo; read count after download. & $\geq$ 50{,}000 reads and $\geq$ 1 Gb per run (bootstrap over reads needs depth).\\
+Download intact & \texttt{vdb-validate} OK; read count = SRA spots; MD5 of raw files. & No errors.\\
+Public and citable & Released in SRA, BioProject has a paper or a clear description. & Yes.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Relevance to this project (rank the data sets that pass)}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{L{3.6cm}Y L{2.2cm}}
+\toprule
+\textbf{Criterion} & \textbf{Why it matters} & \textbf{Score in \texttt{mock\_datasets.py}}\\
+\midrule
+DNA mock & No extraction bias: observed $-$ expected measures sequencing + analysis only. & +40 (cells +15)\\
+Same chemistry as the seaweed run: R9.4.1 (FLO-MIN106), LSK109 / LSK110 & Error profile and basecaller models match; results transfer to the case study. & +20 (+5 kit); R10 +5\\
+Raw signal available (FAST5/POD5) & Basecaller and model can be varied as in the pipeline. & +15\\
+Depth & $\geq$ 1 Gb, $\geq$ 50k reads. & +5, +5\\
+Random (shotgun) library, basecaller version recorded & Unbiased library; reproducible basecalling. & +3, +2\\
+Eukaryotic members or host spike & Closest analogue of the seaweed host (yeasts in Zymo; human/HeLa spikes). & by hand\\
+Even and staggered versions, replicates & Separates proportional bias from detection limits; replicate runs give real error estimates. & by hand\\
+GC range of members & GC bias is a project question; ATCC and Zymo span about 30--70\% GC. & by hand\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{After download: quality checks}
+Run each accepted data set through the pipeline (\texttt{config/experiment.yaml} with the mock's FAST5 or
+FASTQ and its truth database as a refdb level) and check:
+\begin{itemize}
+\item \textbf{Read quality}: N50, mean Q and the share of reads passing Q9 are in the range reported by the paper
+  or typical for the chemistry (R9.4.1 HAC: median Q about 11--13).
+\item \textbf{Purity}: $\geq$ 95\% of classified reads map to the expected members (minimap2 against the
+  member genomes); any unexpected taxon $>$ 1\% means contamination or a wrong product label: reject or
+  document.
+\item \textbf{Composition sanity}: every member is detected; observed abundances are within a factor of
+  about 2--3 of expected for an even DNA mock (larger deviations are the bias to study, but check the
+  expected-value unit first: DNA \% vs genome copies vs cells).
+\item \textbf{Metadata consistency}: read count, instrument and chemistry in the data match the SRA record
+  (FASTQ headers and FAST5 attributes name the flow cell and basecaller model).
+\end{itemize}
+
+\subsection{Decision order}
+\begin{enumerate}
+\item DNA mock, R9.4.1 + LSK109/LSK110, raw signal available.
+\item DNA mock, R9.4.1, basecalled reads only.
+\item DNA mock, R10.x (cross-chemistry comparison).
+\item Cell mock, R9.4.1, raw signal (e.g.\ the Zymo EVEN/LOG GridION and PromethION runs, PRJEB29504) --- fallback.
+\item Cell mock, other chemistry --- last resort; report extraction as an unmodelled factor.
+\end{enumerate}
+Record the choice and the reason for every data set in a selection table kept in the repository
+(accession, product, type, chemistry, raw signal, criteria passed, decision).
+
+\end{document}

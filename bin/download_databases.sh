@@ -61,7 +61,15 @@ fetch_refset() {   # NCBI reference genomes + proteins for every taxon in the li
     [[ -z "$group" || "$group" == \#* ]] && continue
     local z="$S/zips/$(echo "$taxon" | tr ' ' '_').zip" d acc tx
     log "$group: $taxon"
-    [[ -s "$z" ]] || "$A/datasets" download genome taxon "$taxon" --reference --include genome,protein --filename "$z" > /dev/null
+    local try
+    for try in 1 2 3 4 5; do   # NCBI sometimes sends a broken zip: check it, retry
+      [[ -s "$z" ]] && unzip -tq "$z" > /dev/null 2>&1 && break
+      rm -f "$z"
+      "$A/datasets" download genome taxon "$taxon" --reference --include genome,protein --filename "$z" > /dev/null 2>&1 || true
+      unzip -tq "$z" > /dev/null 2>&1 && break
+      log "  download of $taxon failed (try $try/5); retrying in 60 s"; sleep 60
+    done
+    unzip -tq "$z" > /dev/null 2>&1 || { log "  giving up on $taxon"; exit 1; }
     rm -rf "$TMPDIR/ds" && unzip -oq "$z" -d "$TMPDIR/ds"
     for d in "$TMPDIR"/ds/ncbi_dataset/data/GC*; do
       [[ -d "$d" ]] || continue

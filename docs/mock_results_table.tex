@@ -1,0 +1,34 @@
+\subsection{Example: results of the search on 2026-11-29}
+
+The search returned 100 candidate data sets (BioProject $\times$ product): 23 known-DNA mocks, 19 known-cell mocks and 58 without a recognised product name (custom mocks, or metadata too sparse: check by hand). Top known-DNA data sets (first choice):
+
+\begin{center}\scriptsize\begin{tabularx}{\linewidth}{r l Y r l l l l L{2.0cm}}\toprule
+\textbf{Score} & \textbf{BioProject} & \textbf{Product (from metadata)} & \textbf{Gb} & \textbf{Chem.} & \textbf{Kit} & \textbf{Raw} & \textbf{Host} & \textbf{Instrument}\\\midrule
+93 & PRJEB32674 & Zymo D6305/D6306 DNA standard (even) & 7.27 & R9.4.1 & LSK109 & yes &  & MinION \\
+88 & PRJEB48692 & Zymo D6322/D6323 HMW DNA standard & 120.93 & R9.4.1 & ? & yes &  & MinION,PromethION \\
+78 & PRJNA630658 & BEI HM-276D/HM-277D genomic DNA (mock B) & 107.89 & R9.4.1 & LSK109 &  &  & GridION \\
+78 & PRJNA604456 & Zymo D6322/D6323 HMW DNA standard & 50.36 & R9.4.1 & LSK109 &  &  & MinION \\
+78 & PRJNA1222809 & Zymo D6305/D6306 DNA standard (even) & 21.04 & R9.4.1 & LSK109 &  &  & GridION \\
+73 & PRJNA1000750 & ATCC MSA-1000..1003 genomic DNA mix & 36.12 & R9.4.1 & LSK108 &  &  & MinION \\
+73 & PRJNA903965 & Zymo D6322/D6323 HMW DNA standard & 26.91 & R9.4.1 & ? &  &  & MinION \\
+73 & PRJNA682390 & Zymo D6322/D6323 HMW DNA standard & 25.98 & R9.4.1 & RAD004 &  & human & MinION \\
+73 & PRJNA682390 & Zymo D6305/D6306 DNA standard (even) & 10.3 & R9.4.1 & RAD004 &  & hela & MinION \\
+70 & PRJNA742838 & Zymo D6322/D6323 HMW DNA standard & 6.27 & R9.4.1 & RBK004 &  &  & MinION \\
+65 & PRJNA1092695 & Zymo D6305/D6306 DNA standard (even) & 0.85 & R9.4.1 & RAD004 &  &  & MinION \\
+65 & PRJNA896537 & genomic DNA mix (check product) & 0.45 & R9.4.1 & LSK109 &  & human & MinION \\
+\bottomrule\end{tabularx}\end{center}
+
+
+Top known-cell data sets (fallback):
+
+\begin{center}\scriptsize\begin{tabularx}{\linewidth}{r l Y r l l l l L{2.0cm}}\toprule
+\textbf{Score} & \textbf{BioProject} & \textbf{Product (from metadata)} & \textbf{Gb} & \textbf{Chem.} & \textbf{Kit} & \textbf{Raw} & \textbf{Host} & \textbf{Instrument}\\\midrule
+53 & PRJNA895741 & Zymo D6331 gut microbiome standard (cells) & 28.8 & R9.4.1 & LSK110 &  & spike & MinION \\
+53 & PRJNA1222809 & Zymo D6310 log standard (cells) & 17.44 & R9.4.1 & LSK109 &  &  & GridION \\
+52 & PRJNA1031997 & Zymo D6331 gut microbiome standard (cells) & 23.55 & R9.4.1 & LSK109 &  &  & GridION \\
+52 & PRJNA954551 & Zymo D6300 community standard (cells) & 21.75 & R9.4.1 & LSK109 &  & spike & GridION \\
+50 & PRJNA944173 & Zymo D6300 community standard (cells) & 27.38 & R9.4.1 & LSK109,LSK110 &  &  & MinION \\
+\bottomrule\end{tabularx}\end{center}
+
+
+``?'' = not stated in the SRA metadata: read the paper or library protocol. Scores are a shortlist, not a decision: confirm product, lot and chemistry before use (Section~\ref{sec:criteria}).

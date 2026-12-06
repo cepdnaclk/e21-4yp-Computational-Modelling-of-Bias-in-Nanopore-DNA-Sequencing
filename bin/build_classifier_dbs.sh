@@ -92,8 +92,10 @@ build() {
     ganon)
       awk -F'\t' '{n=$1; sub(/.*\//,"",n); sub(/\.fna$/,"",n); print $1 "\t" n "\t" $2}' "$P/genome2taxid.tsv" > "$d/input.tsv"
       cut -f2,3 "$d/input.tsv" > "$d/target2taxid.tsv"
+      # local genome-size file avoids ganon's NCBI download (DNS drops broke it on 2026-11-29)
+      gs=(); [[ -s "$TAX/species_genome_size.txt.gz" ]] && gs=(--genome-size-files "$TAX/species_genome_size.txt.gz")
       ganon build-custom --input-file "$d/input.tsv" --db-prefix "$d/db" --taxonomy ncbi \
-        --taxonomy-files "$TAX/nodes.dmp" "$TAX/names.dmp" --threads "$THREADS" > "$d/build.log" 2>&1 ;;
+        --taxonomy-files "$TAX/nodes.dmp" "$TAX/names.dmp" "${gs[@]}" --threads "$THREADS" > "$d/build.log" 2>&1 ;;
     taxor)
       # taxor matches files by accession-style IDs (one underscore), so use REF_<i>
       mkdir -p "$d/seqs"; : > "$d/input.tsv"; : > "$d/ref2name.tsv"; local i=0 gf gt

@@ -1,0 +1,355 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{booktabs,longtable,tabularx,array}
+\usepackage{xcolor,listings,enumitem,titlesec,fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tcolorbox}
+\definecolor{acc}{HTML}{1F5F8B}
+\definecolor{codebg}{HTML}{F4F6F8}
+\definecolor{good}{HTML}{E5F4E4}
+\definecolor{warn}{HTML}{F9EEDA}
+\definecolor{bad}{HTML}{F8E1E1}
+\titleformat{\section}{\large\bfseries\color{acc}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\setlength{\parskip}{0.45em}\setlength{\parindent}{0pt}\setlength{\emergencystretch}{3em}
+\setlist{itemsep=0.15em,topsep=0.25em}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},frame=single,rulecolor=\color{codebg},
+  breaklines=true,breakatwhitespace=false,columns=fullflexible,keepspaces=true,showstringspaces=false,
+  xleftmargin=0.3em,xrightmargin=0.3em,aboveskip=0.5em,belowskip=0.6em,upquote=true,
+  literate={-}{{\char45}}1}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}\renewcommand{\arraystretch}{1.25}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize Phase 1 tool and reference database review}\fancyfoot[R]{\footnotesize\thepage}
+\newtcolorbox{keypoint}{colback=good,colframe=good,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{caution}{colback=warn,colframe=warn,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{problem}{colback=bad,colframe=bad,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+\begin{document}
+
+{\LARGE\bfseries\color{acc} Holes in the Phase 1 tool and reference database selection}\\[0.3em]
+{\large Do the databases cover the sample, do we need other tools, and what is wrong with the experiment design}\\[0.2em]
+{\small e21-4yp Computational Modelling of Bias in Nanopore DNA Sequencing \textbullet{} 6 December 2026}
+
+\vspace{0.6em}
+\begin{problem}
+\textbf{Main finding.} The reference set was chosen from the literature, not from the sample, and it does
+not match the sample. With the lab's own reads (Guppy 6.2.1 HAC, 28,000 reads), \textbf{82\% of reads stay
+unclassified} against \texttt{refset}, \textbf{only 0.1--0.3\% of reads are assigned to \textit{Ulva}}, and
+\textbf{none of the eight most common bacterial genera} found by the generic Kraken2 databases are in
+\texttt{refset}. So most of the planned classifier $\times$ refdb grid would compare tools on reads that no
+database can place, and the host share (the quantity RQ1 is about) is close to zero in every
+combination. The host species has to be identified, and the reference set rebuilt from the data, before
+the full grid is worth running.
+\end{problem}
+
+\begin{keypoint}
+\textbf{What to do first} (details in Section~\ref{sec:actions}):
+\begin{enumerate}[leftmargin=1.4em]
+\item Identify the host: barcode genes and plastid contigs from the reads, checked against
+      \textbf{all green-algal plastid and mitochondrial genomes}, plus a morphological ID from the lab.
+\item Rebuild \texttt{refset} from the data: add every genus above about 0.5\% in a broad first pass
+      (Standard / core\_nt), dereplicate, and keep brown and red algae only as labelled decoys.
+\item Add a ground truth: simulated reads with known host:microbe ratios and the Zymo mock run through
+      the same pipeline. Without one, the grid measures disagreement between pipelines, not bias.
+\item Cut the classifier list to one or two tools per method class, add Bracken and one
+      alignment-based classifier, and report every metric by read-length class.
+\end{enumerate}
+\end{keypoint}
+
+\section{What was checked}
+
+All numbers below come from the lab's existing basecalls (\texttt{Basecall\_HAC\_output}: Guppy 6.2.1 HAC,
+7 of the 10 FAST5 files, MinKNOW/Guppy pass/fail split at Q9). These reads are the lab's run, not a
+pipeline node, so they are a quick check and not a final result. Commands and raw outputs are in
+\texttt{\textasciitilde/tmp/holes\_check/} (not in the repository).
+
+\begin{itemize}
+\item Reads: \textbf{pass} 19,110 reads, 11.1 Mb, median 332 bp, N50 736 bp, GC 53.5\%;
+      \textbf{fail} 8,890 reads, 36.8 Mb (inflated by a few very long artefact reads up to 1.18 Mb), median 321 bp, GC 47.5\%.
+\item Kraken2 2.17.2 (confidence 0) against the four built Kraken2 databases.
+\item minimap2 2.31 (\texttt{-x map-ont}, best hit per read) against the whole \texttt{refset} FASTA
+      (530 assemblies) and against the \textit{Ulva} chloroplast reference.
+\end{itemize}
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{Kraken2: unclassified} & \multicolumn{2}{c}{Kraken2: \textit{Ulva} reads}\\
+Database & pass & fail & pass & fail\\
+\midrule
+\texttt{refset} (host + 6 algae + 17 bacterial genera) & 82.0\% & 82.4\% & 37 (0.19\%) & 26 (0.29\%)\\
+\texttt{refset\_nohost} & 82.2\% & 82.5\% & -- & --\\
+\texttt{standard\_16gb} & 61.8\% & 84.6\% & -- & --\\
+\texttt{pluspfp\_16gb} & 71.8\% & 89.6\% & 0 & 0\\
+\midrule
+minimap2 vs \texttt{refset}: reads with any hit & 8.8\% & 6.2\% & 18 (0.09\%) & 8 (0.09\%)\\
+minimap2 vs \textit{Ulva} chloroplasts: reads with a hit & 16 & -- & & \\
+\bottomrule
+\end{tabular}
+\caption{Classification of the lab's HAC reads. The host and no-host versions of \texttt{refset} give almost
+the same result, because almost no read reaches the host genomes.}
+\end{table}
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrl}
+\toprule
+Genus (Kraken2 \texttt{standard\_16gb}, pass reads) & reads & share & in \texttt{refset}?\\
+\midrule
+\textit{Cobetia} & 1,479 & 7.7\% & no\\
+\textit{Salinicola} & 778 & 4.1\% & no\\
+\textit{Okibacterium} (Actinomycetota) & 773 & 4.0\% & no\\
+\textit{Paracoccus} & 604 & 3.2\% & no\\
+\textit{Pseudoalteromonas} & 537 & 2.8\% & yes\\
+\textit{Halopseudomonas} & 397 & 2.1\% & no\\
+\textit{Citromicrobium} & 297 & 1.6\% & no\\
+\textit{Roseivirga} & 212 & 1.1\% & no\\
+\textit{Rhodococcus} & 209 & 1.1\% & no\\
+\textit{Mesoflavibacter} & 168 & 0.9\% & no\\
+\textit{Homo} (human) & 273 & 1.4\% & no\\
+\bottomrule
+\end{tabular}
+\caption{The most common genera in a generic database. Only \textit{Pseudoalteromonas} was in the
+literature-based reference list.}
+\end{table}
+
+\section{Reference databases: does coverage match the sample?}
+
+\subsection*{R1. The host is not identified, and the \textit{Ulva} references catch almost nothing}
+Five \textit{Ulva} genomes (\textit{U. prolifera, compressa, armoricana, partita, mutabilis}) catch
+0.1--0.3\% of reads. Only 16 of 19,110 pass reads map to the three \textit{Ulva} chloroplasts. Plastid
+DNA is normally present in many copies per cell, so a green seaweed host should produce far more
+chloroplast reads than this. Two explanations fit, and the current databases cannot tell them apart:
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{The host is not \textit{Ulva}}, or is an \textit{Ulva} species far from the five genomes.
+      Common green seaweeds in Sri Lankan lagoons also include \textit{Chaetomorpha} and \textit{Cladophora}
+      (Cladophorales), \textit{Caulerpa}, \textit{Codium} and \textit{Halimeda} (Bryopsidales). These are
+      in the same class (Ulvophyceae) but too far from \textit{Ulva} for k-mer matching or
+      \texttt{map-ont} alignment to work.
+\item \textbf{Host DNA really is scarce} (the lysis problem in the literature review: tough algal cell
+      walls resist extraction). That would be a real RQ1 result, but it can only be claimed after
+      explanation~1 has been ruled out.
+\end{enumerate}
+\textbf{Consequences:} \texttt{host\_ref} (both levels), \texttt{refset} vs \texttt{refset\_nohost},
+the \texttt{host\_taxid: 3118} BLAST grouping and the Kraken2 host share all assume \textit{Ulva}. Until the
+host is known, every host-share number is mostly a measure of reference distance, not of bias.
+
+\textbf{Fix.} (a) Build a small \emph{green-algal organelle panel}: every Chlorophyta plastid and
+mitochondrial genome in NCBI RefSeq/GenBank (a few hundred small genomes, well within the
+``sample-relevant'' rule). Map the reads to it with minimap2, and with DIAMOND against its proteins,
+which tolerates more divergence. (b) Find barcode genes in the reads (\textit{rbcL}, \textit{tufA}, 18S and
+ITS rDNA) and compare them to that panel. (c) Assemble the reads (metaFlye, already in
+\texttt{env-assembly}). Plastid contigs have high coverage and identify the host directly.
+(d) Ask the Agricultural Biotechnology Centre for the morphological identification and a voucher photo.
+
+\subsection*{R2. The bacterial reference list misses the dominant genera}
+\texttt{refset} has 17 bacterial genera chosen from papers on \textit{Ulva} and other macroalgae. In
+this sample the most common genera are \textit{Cobetia, Salinicola, Okibacterium, Paracoccus,
+Halopseudomonas, Citromicrobium, Roseivirga} and \textit{Mesoflavibacter} (Table 2), and none of them are in
+\texttt{refset}. A closed reference set built only from expected taxa is circular: it can only find
+what was expected. Reads from missing taxa are either left unclassified or, worse, pulled into the nearest
+genus that is present. That inflates exactly the genera on the list, a database-composition bias stacked on
+top of the sequencing bias being measured.
+
+\textbf{Fix.} Make the reference set data-driven. Run a broad first pass (Kraken2 Standard plus core\_nt
+BLAST of a subsample) and add every genus above about 0.5\% of classified reads. Then rebuild
+\texttt{refset}, record the rule and its date in \texttt{bin/refset\_taxa.tsv}, and freeze it before the
+grid is run. An alternative for the bacteria is GTDB species-representative genomes for the
+relevant families.
+
+\subsection*{R3. Brown and red algae act as false-positive sinks}
+Against \texttt{refset}, Kraken2 assigns 7.5\% of pass reads and 14.6\% of fail reads to Eukaryota, mostly
+\textit{Saccharina} and \textit{Ectocarpus} (brown algae) and \textit{Pyropia} (red). minimap2 confirms none
+of them: no read has $\geq$50\% of its length aligned at MAPQ $\geq$20 to any non-\textit{Ulva} alga. These
+are spurious k-mer hits, probably low-complexity or repeat sequence, and they are worst in failed reads.
+(The workplan's brown-algal host references, \textit{Saccharina/Ectocarpus}, were already a known conflict
+with a green seaweed sample.)
+
+\textbf{Fix.} Keep these genomes only as labelled \emph{decoys} (a separate ``off-target algae'' category,
+never ``host''). Require read-level confirmation by alignment before any eukaryotic call is counted.
+Report the decoy share as a false-positive rate per classifier.
+
+\subsection*{R4. Generic databases have no green algae, so host reads land in the wrong place}
+\begin{itemize}
+\item \texttt{standard\_16gb}'s only eukaryote is human. ``\textit{Homo sapiens}'' gets 1.4\% of pass and
+      5.3\% of fail reads there, but only 0.5\% and 2.5\% in \texttt{pluspfp\_16gb}. Human is acting as a sink
+      for any eukaryotic or low-quality read.
+\item \texttt{pluspfp\_16gb} contains land plants but no \textit{Ulva}: 442 pass reads go to Streptophyta,
+      357 of them to rice (\textit{Oryza}). These reads are short (mean 325 bp, max 910 bp) and AT-rich
+      (GC 38.7\%). They need checking (rRNA? plastid? lab contamination?), but they are not rice.
+\item \texttt{bin/kraken\_summary.py} counts \emph{Viridiplantae} (taxid 33090) as host. So with PlusPFP,
+      the ``rice'' reads are counted as host. The Viridiplantae host share is therefore an artefact of which
+      plants happen to be in the database.
+\item Capping a database at 16 GB thins the bacterial k-mers when more genomes are added. PlusPFP
+      classifies \emph{fewer} reads than Standard (28\% vs 38\% of pass reads), even though it contains more
+      taxa.
+\end{itemize}
+\textbf{Fix.} Use generic databases only as ``what does an off-the-shelf user see'' levels, which is still a
+valid RQ1 contrast. Do not use them to estimate the host share. If a generic database with algae is wanted,
+build Kraken2 \emph{Standard + the green-algal genomes} uncapped (the server has 400 GB of RAM), rather than
+using the capped PlusPFP.
+
+\subsection*{R5. Unequal genome numbers per taxon}
+\texttt{refset} holds 515 bacterial assemblies but only 5 host and 10 algal ones. Among the bacteria,
+\textit{Vibrio} has 166 assemblies, while \textit{Leucothrix} has 3 and \textit{Cellulophaga} 3. Classifiers that
+use LCA or k-mer counting favour richly represented clades, and profilers (sylph, kmcp, ganon) estimate
+abundance differently depending on the number of genomes per species. \textbf{Fix:} dereplicate (for example
+at most 5 genomes per species, or one representative per 95\% ANI cluster), and store the per-taxon genome
+count as a covariate.
+
+\subsection*{R6. No contamination or control references}
+Human reads (above) and \textit{E. coli} (257 pass reads map to \textit{E. coli} in \texttt{refset}) are
+present. \textit{E. coli} could be a reagent or lab contaminant, the kit's control strand, or a real
+community member, but the design has no way to tell. \textbf{Fix:} add a \emph{contaminant panel} (human
+GRCh38, phiX and lambda, UniVec, \textit{E. coli} K-12 and other common kit contaminants). Classify against it
+first, and report contamination as its own category instead of letting it leak into ``microbe''.
+
+\subsection*{R7. core\_nt is open-world but may be host-blind}
+core\_nt is the only open-world database planned. It is needed for the failed-read experiment and for
+reproducing the lab's BLAST step. As we understand NCBI's description, however, core\_nt leaves out most
+eukaryotic nuclear chromosome sequences from genome assemblies; check this with
+\texttt{blastdbcmd -taxids 3118} after download. If so, host nuclear reads would score as ``no hit'' and the
+host would look scarcer than it is, which is the very bias being measured. \textbf{Fix:} always pair core\_nt
+with the host and organelle panel, and only use it with the blastn-family tools (see T5).
+
+\subsection*{R8. Three different definitions of ``host''}
+\texttt{host\_map} uses \textit{Ulva} sequences, \texttt{kraken\_summary.py} uses Viridiplantae (33090) and
+\texttt{blast\_summary.py} uses genus \textit{Ulva} (3118). The three host shares are therefore not
+comparable, yet RQ1 compares stages through exactly this number. \textbf{Fix:} define host once (the
+identified host taxon plus its organelles), and add separate categories for ``other algae (decoy)'',
+``contaminant'', ``bacteria'', ``other'' and ``unclassified''. Use them in every summary script.
+
+\section{Tools: do we need more, or fewer?}
+
+\subsection*{T1. Too many tools of the same kind, all on the same weak database}
+The grid has 12 classifiers. Seven of them are k-mer methods (kraken2, krakenuniq, ganon, taxor, kmcp,
+sylph, metabuli), two use FM-indexes (centrifuge, centrifuger) and three work on proteins (kaiju, DIAMOND,
+MEGAN). All of them are built on the same \texttt{refset}. While 82\% of reads have no reference, differences
+between tools mostly reflect how each tool handles reads it cannot place, not classification bias. The
+literature review also points to the database, more than the tool, as the larger effect. The grid size
+(1,584 QC folders $\times$ about 60 analyses) mostly comes from these near-duplicate tools.
+
+\textbf{Fix.} Keep one or two tools per method class, for example kraken2 (+ Bracken) and ganon (k-mer),
+centrifuger (FM-index), metabuli (DNA + amino acid), kaiju or DIAMOND+MEGAN (protein), and sylph
+(abundance profiler). Spend the saved compute on database levels and on the ground truth (D2).
+
+\subsection*{T2. Missing tool classes}
+\begin{itemize}
+\item \textbf{Bracken.} The literature review's best reported setup is Kraken2 Standard + Bracken (97.8\%),
+      but Bracken is not in the grid. Add it as a post-processing level (\texttt{bracken: [none, -r 300/-l S]}).
+      The read length matters: most reads here are $\sim$300 bp, so the default 150 is too short.
+\item \textbf{Alignment-based long-read classification.} MetaMaps is installed (\texttt{env-metamaps}) but not
+      in the grid. minimap2 + LCA, or MEGAN-LR in nucleotide mode, gives an alignment-based ground truth
+      for each read, which k-mer tools can be checked against (as was done for R3 above).
+\item \textbf{Assembly and binning.} metaFlye followed by binning finds taxa that no database contains, and
+      gives the host plastid (R1). This is a discovery step, not a grid factor.
+\item \textbf{Not needed:} Emu (16S amplicons only), more k-mer tools.
+\end{itemize}
+
+\subsection*{T3. Read length controls classification more than the tool does}
+72\% of pass reads are shorter than 500 bp, and only 10\% are $\geq$1 kb. Against PlusPFP, 19.5\% of reads
+under 500 bp are classified, against 40.5\% at 0.5--1 kb, 66.5\% at 1--5 kb and 86\% at $\geq$5 kb. If host
+and bacterial reads differ in length, any change in classification rate will look like a change in
+composition. \textbf{Fix:} report every composition metric within read-length classes as well as overall,
+widen \texttt{minlen} to \texttt{[0, 200, 500, 1000]}, and use read length as a covariate in the models.
+
+\subsection*{T4. Units differ between tools}
+Kraken2, centrifuge and kaiju count reads. sylph, kmcp and ganon report abundance corrected for genome size
+(close to cell counts). Comparing these outputs directly confuses \emph{units} with \emph{bias}.
+\textbf{Fix:} store both a read-share and a genome-size-corrected share for each tool, and compare like with
+like.
+
+\subsection*{T5. The BLAST factor mixes incompatible tools and databases}
+\texttt{blast\_tool} has seven levels and \texttt{refdb} has three, but core\_nt is a BLAST nucleotide
+database. Only megablast, dc-megablast and blastn can search it, and DIAMOND searches proteins, so it is a
+different kind of test. The subsample (2,000 reads) is also below the workplan's 5,000. \textbf{Fix:} limit
+core\_nt to the blastn family, move DIAMOND and MMseqs2 into the classifier factor, and raise the
+subsample to 5,000, stratified by read length (D6).
+
+\subsection*{T6. Host mapping with chloroplast references only}
+The baseline \texttt{host\_ref} is \textit{Ulva} chloroplast only. Plastid copy number per cell varies widely,
+so a chloroplast read share is not a host-genome share. Also, \texttt{hostile} is built around a human
+index. It runs with a custom index, but its default filters assume human. \textbf{Fix:} report host shares
+for the nuclear and organelle references separately, and treat \texttt{hostile} as a ``what a standard host
+removal tool does'' level.
+
+\section{Problems with the experiment design}
+
+\subsection*{D1. The baseline is not the lab's analysis}
+The baseline classifier is Kraken2 + \texttt{refset}, but the lab ran BLAST against NCBI nt. The lab's result
+(the microbe-dominated composition behind RQ1) cannot be reproduced until core\_nt (or nt) exists. Also, the
+lab's Guppy HAC run covers only 7 of the 10 FAST5 files, so ``lab vs re-run'' comparisons must use the same
+7 files.
+
+\subsection*{D2. No ground truth, so we cannot measure bias, only disagreement}
+There is one sample, one run, no replicate, no spike-in and no known composition. The grid can show that
+pipelines \emph{disagree}, but not which one is \emph{right}, and bias is defined against the truth
+($b_i = \mathrm{clr}(o)_i - \mathrm{clr}(c)_i$). \textbf{Fix:}
+\begin{itemize}
+\item \textbf{In-silico truth:} use NanoSim (\texttt{env-sim}), trained on this run's reads, to simulate host +
+      microbe reads at known ratios from the rebuilt reference set (several ratios, so that the
+      $\beta = 1$ test of Eq.~2 can be run). Run them through every QC and analysis node. This isolates the
+      QC and classification stages exactly.
+\item \textbf{Real truth:} run the Zymo mock (PRJEB32674, R9.4.1 LSK109) through the same pipeline. It is a
+      positive control for the classifiers and databases.
+\item \textbf{Hold-out:} hold out genomes from the database (leave-one-genus-out) to measure the effect of
+      reference distance directly, which is RQ1's ``reference choice'' stage.
+\end{itemize}
+
+\subsection*{D3. OFAT misses the main interaction, and the classifier $\times$ refdb design is unbalanced}
+The interaction most likely to matter is database $\times$ tool, and OFAT cannot see it. The generic
+databases exist only for Kraken2, so in the full grid the effect of \texttt{refdb} is confounded with
+\texttt{classifier}. \textbf{Fix:} run a balanced block (the reduced tool set from T1 $\times$ every database each
+tool supports) in full mode, and use OFAT only for the upstream QC factors.
+
+\subsection*{D4. Uncertainty is planned but not implemented}
+\texttt{bin/effects.py} says that uncertainty should come from a read-level bootstrap, but no bootstrap exists
+in the code, and its OLS p-values have no meaning (the tools are deterministic and there are no replicates).
+\textbf{Fix:} write the bootstrap (resample read IDs and recompute each node's metrics from the per-read
+tables), and report bootstrap intervals for every contrast.
+
+\subsection*{D5. Forking paths}
+About 95,000 combinations, a single sample and no pre-stated primary outcomes: some contrast will look large
+by chance. \textbf{Fix:} write down the primary RQ1 contrasts \emph{before} running the full grid. For example:
+(i) host share in passed vs failed reads at Q7/8/9/10; (ii) host share across \texttt{refdb} levels;
+(iii) host share vs reference distance. Treat everything else as exploratory.
+
+\subsection*{D6. Subsamples are not paired across combinations and are dominated by short reads}
+Each QC node shuffles and subsamples its own passed and failed reads before BLAST. Different QC settings
+therefore BLAST \emph{different reads}, so contrasts between them are not paired. A random subsample by read
+count is also about 70\% reads under 500 bp. \textbf{Fix:} draw one fixed, length-stratified set of read IDs
+from the raw basecalls, and follow those same reads through every node. A read's pass/fail status then
+becomes a label on a fixed read, which is exactly the ``are failed reads enriched for host?'' question.
+
+\subsection*{D7. Zero handling}
+With almost no host reads, \texttt{log((host+0.5)/(microbe+0.5))} is dominated by the pseudocount. The
+literature review asks for zero replacement with a sensitivity analysis. \textbf{Fix:} report raw counts
+next to each log-ratio, and repeat key results with a second zero-replacement method (for example
+multiplicative replacement).
+
+\section{Prioritised action list}\label{sec:actions}
+\begin{longtable}{@{}L{0.6cm}L{9.2cm}L{6.4cm}@{}}
+\toprule
+\# & Action & Unblocks\\
+\midrule
+1 & Identify the host: green-algal organelle panel, barcodes, metaFlye plastid contigs, morphological ID. & R1, R7, R8, every host metric\\
+2 & Broad first pass (Kraken2 Standard on all reads, core\_nt BLAST on 5,000 length-stratified reads). & R2, D1\\
+3 & Rebuild \texttt{refset}: host + organelles, data-driven bacteria, decoy algae, contaminant panel, dereplicated. & R2--R6\\
+4 & One host definition and category scheme in every summary script. & R8\\
+5 & Simulated truth (NanoSim, several host:microbe ratios) plus the Zymo mock through the pipeline. & D2, RQ2 link\\
+6 & Reduce the classifier list (T1); add Bracken and minimap2+LCA/MetaMaps; report read and genome-size units. & T1, T2, T4\\
+7 & Fixed read-ID panel, length strata, read-level bootstrap. & D4, D6, T3\\
+8 & Write down primary contrasts; run the balanced tool $\times$ refdb block in full mode. & D3, D5\\
+\bottomrule
+\end{longtable}
+
+\begin{caution}
+\textbf{Caveats.} These checks use the lab's Guppy 6.2.1 HAC reads (7 of 10 files) and the lab's Q9
+pass/fail split, not pipeline outputs. Kraken2 was run at confidence 0. The rice and human calls were not
+checked further. Species-level calls from Kraken2 at this read length are not reliable, and the genus
+table is meant only to show what the reference set is missing.
+\end{caution}
+
+\end{document}

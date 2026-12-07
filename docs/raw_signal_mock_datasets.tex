@@ -1,0 +1,483 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=1.6cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{booktabs,longtable,tabularx,array,colortbl,pdflscape}
+\usepackage{xcolor,listings,enumitem,titlesec,fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tcolorbox}
+\definecolor{acc}{HTML}{1F5F8B}
+\definecolor{codebg}{HTML}{F4F6F8}
+\definecolor{good}{HTML}{E5F4E4}
+\definecolor{warn}{HTML}{F9E2B8}
+\definecolor{tA}{HTML}{2E7D32}\definecolor{tB}{HTML}{B26A00}\definecolor{tC}{HTML}{9E2A2B}
+\newcommand{\tierA}{\textbf{\color{tA}A}}\newcommand{\tierB}{\textbf{\color{tB}B}}\newcommand{\tierC}{\textbf{\color{tC}C}}
+\titleformat{\section}{\large\bfseries\color{acc}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\setlength{\parskip}{0.45em}\setlength{\parindent}{0pt}\setlength{\emergencystretch}{3em}
+\setlist{itemsep=0.15em,topsep=0.25em}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},frame=single,rulecolor=\color{codebg},
+  breaklines=true,breakatwhitespace=false,columns=fullflexible,keepspaces=true,showstringspaces=false,
+  xleftmargin=0.3em,xrightmargin=0.3em,aboveskip=0.5em,belowskip=0.6em,upquote=true,
+  literate={-}{{\char45}}1}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\arraystretch}{1.2}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize Nanopore mock communities with raw signal}\fancyfoot[R]{\footnotesize\thepage}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[L]{\footnotesize Nanopore mock communities with raw signal}\fancyfoot[R]{\footnotesize\thepage}}
+\newtcolorbox{keypoint}{colback=good,colframe=good,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{caution}{colback=warn,colframe=warn,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newcommand{\nproj}{32}\newcommand{\nruns}{229}\newcommand{\totraw}{23}
+\newcommand{\nA}{22}\newcommand{\nB}{3}\newcommand{\nC}{7}
+
+\begin{document}
+
+{\LARGE\bfseries\color{acc} Nanopore mock community datasets with raw signal}\\[0.3em]
+{\large Every public dataset we could find that has FAST5/POD5, which the basecaller experiment needs}\\[0.2em]
+{\small e21-4yp Computational Modelling of Bias in Nanopore DNA Sequencing \textbullet{} 7 December 2026}
+
+\vspace{0.6em}
+\begin{keypoint}
+\textbf{In short.} We found \textbf{\nproj{} projects} (\nruns{} runs, $\approx$\totraw{}~TB) with raw nanopore signal
+from a mock community. \textbf{\nA{} projects} have at least one run that Dorado 0.9.6 on our server can
+basecall again (R9.4.1 or R10.4.1). The other projects are older chemistries (tiers B and C below).
+Three of the runs the team has already downloaded have raw signal available. They are marked
+\colorbox{warn}{\textbf{Partially downloaded}} everywhere in this document (Section~\ref{sec:team}).
+\end{keypoint}
+
+\begin{caution}
+\textbf{Why the team's first downloads have no raw signal.} SRA tools (\texttt{prefetch},
+\texttt{fasterq-dump}) only return basecalled reads. Raw signal exists only where the submitter uploaded
+it as an extra file: an ENA \emph{submitted file} with format \texttt{OXFORDNANOPORE\_NATIVE}, or an NCBI SRA
+\emph{original-format} file. Most mock submissions are FASTQ only. In addition,
+\texttt{download\_mock\_datasets.sh --raw} checked only ENA, so it missed the raw files NCBI holds for the two
+NanoDeep runs. The earlier guide also wrongly listed PRJEB32674 as having raw signal for the team's run;
+it does not (other runs in that project do).
+\end{caution}
+
+%=====================================================================
+\section{How to read the tables}
+\textbf{Tier} tells you whether the raw data can be basecalled again with current tools:
+\begin{itemize}
+\item \tierA{}: R9.4.1 or R10.4.1. Dorado 0.9.6 (installed) handles both. R9.4.1 matches our seaweed data
+  (FLO-MIN106, LSK110) and can also be run with Guppy. These are the usable datasets.
+\item \tierB{}: R9.4, R9.5, R10.0, R10.3 or R10.4 (Q20 early access). Dorado has no models for these.
+  Only old Guppy releases can basecall them, so they cannot be compared basecaller-for-basecaller with our data.
+\item \tierC{}: R7.3 or R9.0 (2015--2016, often 2D). No supported basecaller exists. Listed for completeness only.
+\end{itemize}
+A value marked with \textbf{*} was inferred from the date, instrument or file names rather than stated in the
+metadata. \textbf{Source} is where the raw file sits: ENA = ENA FTP (\texttt{ftp.sra.ebi.ac.uk}),
+SRA = NCBI original-format file on \texttt{sra-pub-src-1.s3.amazonaws.com}, ONT = ONT Open Data
+(\texttt{s3://ont-open-data}). Sizes are the compressed raw-signal archives, not the FASTQ.
+The full per-run list with download URLs is in \texttt{docs/raw\_signal\_mock\_datasets.tsv}.
+
+%=====================================================================
+\section{What the team already has}\label{sec:team}
+These are the 20 runs in \texttt{\textasciitilde/mock\_community\_datasets/data} (all FASTQ, checked 7 Dec 2026).
+\begin{center}\small
+\begin{tabular}{L{2.3cm}L{7.6cm}L{6.2cm}}
+\toprule
+\textbf{Run} & \textbf{Status} & \textbf{Raw signal available from}\\ \midrule
+\texttt{ERR11968315} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\texttt{ERR12421465} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\texttt{ERR12983023} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\texttt{ERR3813595} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\texttt{ERR9580865} & \cellcolor{warn}\textbf{Partially downloaded: FASTQ + raw 252/569 GB (interrupted)} & ENA submitted file (569 GB, R9.4.1) \\
+\texttt{SRR10084342} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\texttt{SRR10084344} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\texttt{SRR22366767} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\texttt{SRR24893244} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\texttt{SRR24893245} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\texttt{SRR25423905} & \cellcolor{warn}\textbf{Partially downloaded: FASTQ only, raw not downloaded} & SRA original file (16 GB, R9.4.1) \\
+\texttt{SRR25508145} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\texttt{SRR25508146} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\texttt{SRR26403066} & \cellcolor{warn}\textbf{Partially downloaded: FASTQ only, raw not downloaded} & SRA original file (12 GB, R9.4.1) \\
+\texttt{SRR32381321} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\texttt{SRR32381322} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\texttt{SRR32489462} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\texttt{SRR33364450} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\texttt{SRR34704834} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\texttt{SRR34704835} & FASTQ only: no raw signal published & \textcolor{gray}{none} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+\item \texttt{ERR9580865} (Zymo HMW, R9.4.1): the raw download stopped at 252 of 569~GB after five retries on
+  2 Dec. It can be resumed (Section~\ref{sec:dl}). Nothing is lost.
+\item \texttt{SRR25423905}, \texttt{SRR26403066} (NanoDeep, R9.4.1 FLO-MIN106, \textbf{SQK-LSK110}, the same
+  kit as our seaweed run): raw signal is on NCBI (16 and 12~GB). Two more runs of the same mock
+  (\texttt{SRR26403064}, \texttt{SRR26403065}, 6 and 3~GB) also have raw signal. Note that this is a
+  \emph{custom} mock (human HEK293T DNA plus 7 pathogens), not a Zymo standard as the old table said.
+\item The other 17 runs are FASTQ-only submissions. They are still useful for the classifier and database
+  factors, but not for the basecaller factor.
+\end{itemize}
+
+%=====================================================================
+\begin{landscape}
+\section{All FASTQ downloads in the project}\label{sec:fastq}
+Every downloaded FASTQ on the server (checked 7 Dec 2026). Pipeline products (\texttt{nf-work/},
+\texttt{outputs\_test/}, \texttt{week1\_pilot/}) are not downloads and are left out.
+
+\subsection*{Mock-community FASTQ: \texttt{\textasciitilde/mock\_community\_datasets/data/<BioProject>/<Run>/<Run>.fastq.gz}}
+\begin{center}\footnotesize
+\begin{longtable}{L{2.2cm}L{2.2cm}r r L{5.4cm}L{2.6cm}L{1.9cm}c L{3.4cm}}
+\toprule
+\textbf{BioProject} & \textbf{Run} & \textbf{Size} & \textbf{Reads} & \textbf{Community} & \textbf{Chemistry / kit} & \textbf{Instrument} & \textbf{Member} & \textbf{Raw signal}\\ \midrule
+\endhead
+\texttt{PRJEB32674} & \texttt{ERR3813595} & 2.4 GB & 703,414 & Zymo D6305/D6306 DNA (even) & R9.4.1 / LSK109 & MinION & B & \textcolor{gray}{none} \\
+\texttt{PRJEB48692} & \texttt{ERR9580865} & 35 GB & 10,365,370 & Zymo HMW DNA & R9.4.1 & MinION & B & \cellcolor{warn}\textbf{Partial: 252/569 GB} \\
+\texttt{PRJEB65462} & \texttt{ERR11968315} & 52 GB & 11,401,666 & Zymo HMW DNA & R10.4.1 & PromethION & A & \textcolor{gray}{none} \\
+\texttt{PRJEB65462} & \texttt{ERR12421465} & 54 GB & 12,397,108 & Zymo HMW DNA & R10.4.1 & PromethION & A & \textcolor{gray}{none} \\
+\texttt{PRJEB74343} & \texttt{ERR12983023} & 15 GB & 2,487,191 & Zymo HMW DNA & ? & PromethION & B & \textcolor{gray}{none} \\
+\texttt{PRJNA1000750} & \texttt{SRR25508145} & 19 GB & 2,182,875 & ATCC MSA-1000..1003 DNA mix & R9.4.1 / LSK108 & MinION & B & \textcolor{gray}{none} \\
+\texttt{PRJNA1000750} & \texttt{SRR25508146} & 17 GB & 5,359,583 & ATCC MSA-1000..1003 DNA mix & R9.4.1 / LSK108 & MinION & B & \textcolor{gray}{none} \\
+\texttt{PRJNA1222809} & \texttt{SRR32381321} & 11 GB & 4,044,515 & Zymo D6305/D6306 DNA (even) & R9.4.1 / LSK109 & GridION & A & \textcolor{gray}{none} \\
+\texttt{PRJNA1222809} & \texttt{SRR32381322} & 11 GB & 3,583,851 & Zymo D6305/D6306 DNA (even) & R9.4.1 / LSK109 & GridION & A & \textcolor{gray}{none} \\
+\texttt{PRJNA1228318} & \texttt{SRR32489462} & 6.9 GB & 2,326,177 & Zymo HMW DNA & ? & MinION & B & \textcolor{gray}{none} \\
+\texttt{PRJNA1240873} & \texttt{SRR33364450} & 4.7 GB & 763,092 & Zymo HMW DNA & R10.4.1 / NBD114 & GridION & B & \textcolor{gray}{none} \\
+\texttt{PRJNA1293540} & \texttt{SRR34704834} & 7.1 GB & 1,665,738 & Zymo HMW DNA (spike-in) & ? & MinION & A & \textcolor{gray}{none} \\
+\texttt{PRJNA1293540} & \texttt{SRR34704835} & 8.9 GB & 2,197,602 & Zymo HMW DNA & ? & MinION & A & \textcolor{gray}{none} \\
+\texttt{PRJNA564477} & \texttt{SRR10084342} & 5.7 GB & 1,372,360 & Zymo D6305/D6306 DNA (even) & ? & GridION & A & \textcolor{gray}{none} \\
+\texttt{PRJNA564477} & \texttt{SRR10084344} & 5.7 GB & 1,495,412 & Zymo D6305/D6306 DNA (even) & ? & GridION & A & \textcolor{gray}{none} \\
+\texttt{PRJNA903965} & \texttt{SRR22366767} & 24 GB & 2,925,874 & Zymo HMW DNA & R9.4.1 & MinION & B & \textcolor{gray}{none} \\
+\texttt{PRJNA934154} & \texttt{SRR24893244} & 15 GB & 2,510,981 & Zymo HMW DNA (SUP basecall) & R10.4.1 / LSK114 & GridION & B & \textcolor{gray}{none} \\
+\texttt{PRJNA934154} & \texttt{SRR24893245} & 16 GB & 2,510,981 & Zymo HMW DNA (HAC basecall) & R10.4.1 / LSK114 & GridION & B & \textcolor{gray}{none} \\
+\texttt{PRJNA994188} & \texttt{SRR25423905} & 1.4 GB & 716,978 & Custom: human DNA + 7 pathogens & R9.4.1 / LSK110 & MinION & A & \cellcolor{warn}\textbf{On NCBI, 16 GB} \\
+\texttt{PRJNA994188} & \texttt{SRR26403066} & 1.1 GB & 99,640 & Custom: human DNA + 7 pathogens & R9.4.1 / LSK110 & MinION & A & \cellcolor{warn}\textbf{On NCBI, 12 GB} \\
+\midrule
+\multicolumn{2}{l}{\textbf{Total (20 runs)}} & \textbf{313 GB} & \multicolumn{6}{l}{} \\
+\bottomrule
+\end{longtable}
+\end{center}
+\vspace{-1em}
+{\footnotesize \textbf{Member} = which team member's download list the run came from (\texttt{lists/runs\_member\_A/B.txt}).
+\textbf{?} = chemistry or kit not stated in the metadata. SRR24893244 and SRR24893245 are the same reads basecalled twice.
+The team's \texttt{lists/selected\_runs.tsv} labels the PRJNA994188 runs as Zymo HMW; they are the custom NanoDeep mock.}
+
+\subsection*{Seaweed run FASTQ: \texttt{\textasciitilde/dna\_data/FYP/}}
+\begin{center}\footnotesize
+\begin{tabular}{L{9.6cm}r r L{8.6cm}}
+\toprule
+\textbf{Folder} & \textbf{Files} & \textbf{Size} & \textbf{What it is}\\ \midrule
+\texttt{fastq\_pass-20260930T050807Z-1-001/fastq\_pass} & 6 & 20 MB & MinKNOW live fast basecalls, pass\\
+\texttt{fastq\_fail-20260930T050001Z-1-001/fastq\_fail} & 4 & 100 MB & MinKNOW live fast basecalls, fail\\
+\texttt{Basecall\_HAC\_output-20260924T045029Z-1-001/} \texttt{Basecall\_HAC\_output/OUTPUT/\{pass,fail\}} (+1 file in \texttt{OUTPUT/}) & 15 & 124 MB & The lab's Guppy 6.2.1 HAC run (only 7 of the 10 FAST5 files)\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{landscape}
+
+%=====================================================================
+\section{Recommended picks for the basecaller experiment}
+\begin{enumerate}
+\item \textbf{Same chemistry as the seaweed run (R9.4.1):}
+  \texttt{PRJNA994188} NanoDeep, all 4 runs (37~GB total, LSK110, team already has 2 FASTQs to compare with the submitter's basecalls);
+  \texttt{ERR9580865} Zymo HMW DNA (resume the download);
+  \texttt{PRJNA604456} \texttt{SRR13127889} / \texttt{SRR13127887} Zymo HMW DNA \emph{control} runs (164 / 362~GB; the RU runs
+  are ReadUntil-depleted and therefore biased by design);
+  \texttt{PRJEB29504} \texttt{ERR2887847} Even / \texttt{ERR2887850} Log Zymo cells on GridION (231 / 256~GB).
+\item \textbf{R10.4.1 contrast:} \texttt{ERR11759632} Zymo HMW, LSK114, 5~kHz POD5 (183~GB);
+  \texttt{ERR13034758} Zymo HMW (182~GB); ONT \texttt{zymo\_fecal\_2025.05}, which is split into thousands of POD5 files,
+  so a subset can be downloaded directly.
+\item \textbf{Small, quick tests:} ONT \texttt{zymo\_16s\_2025.09} (2 $\times$ $\approx$19~GB POD5, 16S amplicon);
+  \texttt{PRJEB44844} control runs (2--6~GB each, R9.4.1).
+\end{enumerate}
+You do not need a whole archive. A few tens of GB of FAST5/POD5 is enough to compare basecallers on the same reads,
+as long as every basecaller run uses the same subset.
+
+%=====================================================================
+\begin{landscape}
+\section{All projects}
+\begin{center}\scriptsize
+\begin{longtable}{L{0.8cm}L{0.7cm}L{2.1cm}L{4.6cm}L{1.3cm}L{2.2cm}L{2.3cm}L{2.2cm}r r L{3.0cm}}
+\toprule
+\textbf{Tier} & \textbf{Src} & \textbf{Project} & \textbf{Community} & \textbf{Type} & \textbf{Chemistry} & \textbf{Kit} & \textbf{Instrument} & \textbf{Runs} & \textbf{Raw} & \textbf{Team status}\\ \midrule
+\endhead
+\multicolumn{11}{l}{\rule{0pt}{1.2em}\textbf{\color{acc}Zymo standards and other bacterial mocks: shotgun (WGS)}} \\ \midrule
+\tierA/\tierC & ENA & \texttt{PRJEB22207} & HMP mock / Zymo Even / spiked mock & WGS & R9.4.1, R7.3 & RBK004* / LSK109 / MAP006 & MinION, GridION & 3 & 660 GB &  \\
+\tierA & ENA & \texttt{PRJEB29504} & Zymo D6300 cells, Even + Log & WGS & R9.4.1 & LSK109 & GridION, PromethION & 6 & 4.4 TB &  \\
+\tierA/\tierB & ENA & \texttt{PRJEB32674} & Zymo D6305/D6306 DNA (UMI rRNA amplicons; ERR3813598 shotgun) & Mixed & R9.4.1, R10.0, R10.3 & LSK109 & MinION & 5 & 712 GB &  \\
+\tierA & ENA & \texttt{PRJEB39267} & Mock (composition not stated) & Mixed & R9.4.1* & RAD004 / RAB204 & MinION & 2 & 15 GB &  \\
+\tierA & ENA & \texttt{PRJEB44844} & Custom 'EI' mock (fragment-size series) + Zymo D6331 Gut & WGS & R9.4.1 & RAD004 / LSK109 & MinION, GridION & 61 & 1.4 TB &  \\
+\tierA/\tierB & ENA & \texttt{PRJEB48692} & Zymo D6331 HMW DNA & WGS & R9.4.1, R10.4 & LSK109 / Q20EA & MinION, PromethION & 2 & 1.9 TB & \cellcolor{warn}\textbf{Partial: ERR9580865} \\
+\tierA & ENA & \texttt{PRJEB51967} & Zymo D6310 Log cells & WGS & R9.4.1* & LSK109/110* & GridION & 2 & 199 GB &  \\
+\tierA & ENA & \texttt{PRJEB54092} & Zymo D6331 HMW DNA & WGS & R9.4.1* & LSK109* & MinION & 1 & 176 GB &  \\
+\tierA & ENA & \texttt{PRJEB64570} & Zymo D6331 HMW DNA & WGS & R10.4.1 5k & LSK114 & GridION & 1 & 183 GB &  \\
+\tierA & ENA & \texttt{PRJEB65462} & Zymo D6331 HMW DNA & WGS & R10.4.1 5k & LSK114 (duplex) & PromethION & 1 & 621 GB &  \\
+\tierA & ENA & \texttt{PRJEB74343} & Zymo D6331 HMW, D6331 Gut, D6323 Fecal & WGS & R10.4.1 & LSK114 & PromethION & 12 & 1.4 TB &  \\
+\tierA & ENA & \texttt{PRJEB85558} & Zymo D6331 HMW, D6331 Gut, D6323 Fecal & WGS & R10.4.1 5k & LSK114 & PromethION & 3 & 2.2 TB &  \\
+\tierA/\tierB & SRA & \texttt{PRJNA1114081} & Custom mocks (CAP2.0, 3-Peaks), alone and spiked in stool & WGS & R9.4.1*, R10.3* & LSK109/NBD* & GridION & 23 & 1.1 TB &  \\
+\tierA & SRA & \texttt{PRJNA604456} & Zymo D6331 HMW DNA & WGS & R9.4.1 & LSK109* & MinION & 5 & 1.1 TB &  \\
+\tierA & SRA & \texttt{PRJNA994188} & Custom: human DNA + 7 pathogens & WGS & R9.4.1 & LSK110 & MinION & 4 & 37 GB & \cellcolor{warn}\textbf{Partial: SRR25423905, SRR26403066} \\
+\tierA & ONT & \texttt{zymo\_fecal\_2025.05} & Zymo D6323 Fecal Reference (TruMatrix) & WGS & R10.4.1 & LSK114 & PromethION & 2 & 5.2 TB &  \\
+\tierB & ENA & \texttt{PRJEB43406} & Zymo mock (DNA) & WGS & R10.4 & Q20EA (LSK112) & PromethION & 1 & 596 GB &  \\
+\tierC & ENA & \texttt{PRJEB8672} & Custom equal / rare / staggered mock & WGS & R7.3 & MAP006* & MinION & 8 & 12 GB &  \\
+\tierC & ENA & \texttt{PRJEB8716} & Custom equal mock & WGS & R7.3 & MAP005* & MinION & 2 & 5.4 GB &  \\
+\midrule
+\multicolumn{11}{l}{\rule{0pt}{1.2em}\textbf{\color{acc}Bacterial and fungal mocks: amplicon / rRNA}} \\ \midrule
+\tierA & ENA & \texttt{PRJEB106608} & Fungal mock, full ITS amplicon & Amplicon & R10.4.1 & LSK114 & MinION & 62 & 0.3 GB &  \\
+\tierA & SRA & \texttt{PRJNA730551} & Positive controls (probably Zymo cells / DNA) & 16S/WGS? & R9.4.1* &  & MinION & 2 & 7.5 GB &  \\
+\tierA & ONT & \texttt{fungal\_ITS\_2025.09} & Fungal ITS (check README: mock?) & Amplicon & R10.4.1 & 16S114/ITS & PromethION & 1 & 40 GB &  \\
+\tierA & ONT & \texttt{zymo\_16s\_2025.09} & Zymo mock 'MSplus' (check README), 16S & Amplicon & R10.4.1 & 16S114/ITS & PromethION & 2 & 38 GB &  \\
+\tierB & ENA & \texttt{PRJEB21005} & 10-organism 16S mock & Amplicon & R9.4, R9.5 & 1D2 (LSK308)* & MinION & 2 & 62 GB &  \\
+\tierB/\tierC & ENA & \texttt{PRJEB15264} & BEI HM-783D mock, multilocus amplicons & Amplicon & R9.4, R7.3 & MAP006 / LSK108* & MinION & 2 & 38 GB &  \\
+\tierC & ENA & \texttt{PRJEB12294} & 3- and 10-strain 16S mixes & Amplicon & R7.3 & MAP005/006* & MinION & 3 & 92 GB &  \\
+\tierC & ENA & \texttt{PRJEB17706} & Custom rRNA mock (fSSU) & rRNA/cDNA & R9.0* &  & MinION & 1 & 35 GB &  \\
+\tierC & ENA & \texttt{PRJEB20906} & Custom rRNA mock (fSSU) & rRNA/cDNA & R9.0* &  & MinION & 1 & 35 GB &  \\
+\tierC & ENA & \texttt{PRJEB22259} & Custom rRNA mock (fSSU) & rRNA/cDNA & R9.0* &  & MinION & 1 & 35 GB &  \\
+\tierC & ENA & \texttt{PRJEB8730} & BEI mock, 16S amplicon & Amplicon & R7.3 & MAP005/006* & MinION & 2 & 1.6 GB &  \\
+\midrule
+\multicolumn{11}{l}{\rule{0pt}{1.2em}\textbf{\color{acc}Non-bacterial mocks (for completeness)}} \\ \midrule
+\tierA & ENA & \texttt{PRJEB30574} & Two-strain Zika virus mix (non-bacterial) & Amplicon & R9.4.1* &  & GridION & 1 & 80 GB &  \\
+\tierA & ENA & \texttt{PRJEB30946} & Plant leaf-DNA mixes (non-microbial) & WGS & R9.4.1* &  & MinION & 5 & 24 GB &  \\
+\midrule
+\end{longtable}
+\end{center}
+\end{landscape}
+
+\subsection*{Notes on specific projects}
+\begin{itemize}
+\item \texttt{PRJEB32674}: the raw runs are different runs from the team's \texttt{ERR3813595} (FASTQ only). \texttt{ERR3336964}
+  and \texttt{ERR4667689} are R9.4.1 UMI amplicons; \texttt{ERR3813598} is R10.0 shotgun.
+\item \texttt{PRJEB65462} and \texttt{PRJEB85558} (ZymoHMW) contain the same PromethION flow cell (PAS01578). Download only one of them.
+\item \texttt{PRJEB17706}, \texttt{PRJEB20906} and \texttt{PRJEB22259} are three uploads of the same 2016 rRNA mock run.
+\item \texttt{PRJEB44844}, \texttt{PRJEB51967} and \texttt{PRJNA604456} are adaptive-sampling studies. Use only their control
+  or no-enrichment runs to estimate composition.
+\item \texttt{PRJNA730551} (PC, PCDNA) is listed as a positive control in a fruit packing-house study. Its exact composition must be
+  checked in the paper before it is used.
+\item \texttt{PRJEB106608} keeps only the libraries named ``mock fungal community''. The soil-sample runs are excluded.
+\end{itemize}
+
+\subsection*{Checked and excluded}
+These matched the search but are not mock communities: \texttt{PRJEB91792} (MIAB; a human gut sample extracted with a
+Zymo kit, $\approx$9~TB), \texttt{PRJEB42270} (canine faeces), \texttt{PRJEB64592} (Zymo human methylation standards),
+\texttt{PRJEB28450} (Deepbinner barcoded isolates), isolate runs inside \texttt{PRJEB74343} and \texttt{PRJEB85558},
+\texttt{PRJNA477598} (Zymo strains sequenced one by one, which is useful as per-strain references but is not a mixture),
+the two ``1 organism'' controls in \texttt{PRJEB21005}, and many RNA projects whose samples are ``mock-infected'' cells.
+
+%=====================================================================
+\section{Downloading raw signal}\label{sec:dl}
+\textbf{Resume the interrupted ERR9580865 archive} (\texttt{curl -C -} continues from the 252~GB already on disk):
+\begin{lstlisting}
+cd ~/mock_community_datasets/data/PRJEB48692/ERR9580865/raw
+setsid nohup curl -fL -C - --retry 20 --retry-all-errors -o Zymo_HMW_r941.tar.gz \
+  https://ftp.sra.ebi.ac.uk/vol1/run/ERR958/ERR9580865/Zymo_HMW_r941.tar.gz > resume.log 2>&1 < /dev/null &
+\end{lstlisting}
+\textbf{NCBI original files} (NanoDeep example). Run \texttt{\$URL} values come from the TSV (\texttt{url} column):
+\begin{lstlisting}
+d=~/mock_community_datasets/data/PRJNA994188/SRR26403066/raw; mkdir -p $d
+curl -fL -C - --retry 10 -o $d/FAW99262_7847d8ba_1ba2ad7b.tar.gz \
+  https://sra-pub-src-1.s3.amazonaws.com/SRR26403066/FAW99262_7847d8ba_1ba2ad7b.tar.gz.1
+\end{lstlisting}
+\textbf{Take only part of a large ENA/NCBI archive.} A \texttt{.tar.gz} can be unpacked while it downloads. Stop it
+(Ctrl-C) once enough FAST5 files have arrived. The last file may be cut off; delete it.
+\begin{lstlisting}
+mkdir -p ~/mock_community_datasets/raw_subsets/ERR2887847 && cd $_
+curl -sL https://ftp.sra.ebi.ac.uk/vol1/run/ERR288/ERR2887847/Zymo-GridION-EVEN-BB-SN_signal.tar.gz | tar xzf -
+# watch: du -sh .   stop at e.g. 30-50 GB
+\end{lstlisting}
+\textbf{ONT Open Data} is public over HTTPS, so no AWS account is needed. Listing a folder and fetching single POD5 files:
+\begin{lstlisting}
+curl -s "https://ont-open-data.s3.amazonaws.com/?list-type=2&prefix=zymo_16s_2025.09/raw/gutMock/" | grep -o '<Key>[^<]*'
+curl -fLO https://ont-open-data.s3.amazonaws.com/zymo_16s_2025.09/raw/gutMock/<file>.pod5
+\end{lstlisting}
+Dorado 0.9.6 reads FAST5 and POD5 directly. Remember that \texttt{pod5 convert} is broken on the server (see the
+pipeline notes), so keep FAST5 archives as FAST5.
+
+%=====================================================================
+\section{How this list was made}
+\begin{itemize}
+\item \textbf{ENA:} all \texttt{read\_run} records with \texttt{instrument\_platform=OXFORD\_NANOPORE} and
+  \texttt{submitted\_format=OXFORDNANOPORE\_NATIVE} (9\,984 runs), filtered for mock-community terms (mock, Zymo,
+  ZymoBIOMICS, D63xx, MSA-100x, HM-27x/78x, community standard, staggered, synthetic metagenome, \dots), then checked by hand.
+\item \textbf{NCBI SRA:} every nanopore run matching the mock-community query from the earlier search, without the
+  WGS-only filter ($\approx$12\,000 runs). For each run, the SRA \texttt{efetch} file list was read and runs with an
+  \emph{Original} file of type \texttt{nanopore} were kept.
+\item \textbf{ONT Open Data:} the bucket's top-level folders were listed and those holding Zymo or mock data were sized.
+\item Team status was read from \texttt{\textasciitilde/mock\_community\_datasets/data} on 7 Dec 2026.
+\end{itemize}
+\textbf{Limits.} A mock that is described only in the paper, with no keyword anywhere in the ENA/SRA metadata, would be
+missed. Raw data held only on Zenodo, figshare or lab servers is not covered.
+
+%=====================================================================
+\begin{landscape}
+\section*{Appendix: every run with raw signal}
+\begin{center}\scriptsize
+\begin{longtable}{L{0.6cm}L{2.0cm}L{2.6cm}L{6.4cm}L{2.0cm}L{2.2cm}r L{5.6cm}}
+\toprule
+\textbf{Tier} & \textbf{Project} & \textbf{Run} & \textbf{Sample / library} & \textbf{Instrument} & \textbf{Chemistry} & \textbf{Raw} & \textbf{Team status}\\ \midrule
+\endhead
+\tierA & \texttt{PRJEB106608} & \texttt{ERR16115026}--\texttt{087} & 62 small barcoded runs (fungal mock libraries) & MinION & R10.4.1 & 0.3 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB12294} & \texttt{ERR1232191} & 16S rRNA of 3 bacteria & MinION & R7.3 & 52 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB12294} & \texttt{ERR1248027} & 16S rRNA of 10 bacteria & MinION & R7.3 & 13 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB12294} & \texttt{ERR1249514} & 16S rRNA of 10 bacteria & MinION & R7.3 & 27 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB15264} & \texttt{ERR1605520} & Microbial Mock Community BEI & MinION & R7.3 & 36 GB & \textcolor{gray}{not downloaded} \\
+\tierB & \texttt{PRJEB15264} & \texttt{ERR1924217} & Microbial Mock Community BEI & MinION & R9.4 & 2.0 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB17706} & \texttt{ERR1724955} & mock\_community & MinION & R9.0* & 35 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB20906} & \texttt{ERR1988783} & 20160804\_Mock.tar.gz & MinION & R9.0* & 35 GB & \textcolor{gray}{not downloaded} \\
+\tierB & \texttt{PRJEB21005} & \texttt{ERR2241540} & NanoAmpli-Seq: A de novo protocol for amplicon s & MinION & R9.4 & 19 GB & \textcolor{gray}{not downloaded} \\
+\tierB & \texttt{PRJEB21005} & \texttt{ERR2241541} & NanoAmpli-Seq: A de novo protocol for amplicon s & MinION & R9.5 & 43 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB22207} & \texttt{ERR2105049} & HMP Mock Community Nanopore & MinION & R7.3 & 117 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB22207} & \texttt{ERR3293650} & Mock community spiked with Klebsiella pneumoniae & MinION & R9.4.1 & 271 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB22207} & \texttt{ERR3518146} & Nanopore sequencing of the Zymo mock community & GridION & R9.4.1 & 272 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB22259} & \texttt{ERR2109486} & mock & MinION & R9.0* & 35 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB29504} & \texttt{ERR2887847} & Zymo-EVEN & GridION & R9.4.1 & 231 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB29504} & \texttt{ERR2887848} & Zymo-EVEN & PromethION & R9.4.1 & 1.9 TB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB29504} & \texttt{ERR2887849} & Zymo-EVEN & PromethION & R9.4.1 & 81 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB29504} & \texttt{ERR2887850} & Zymo-LOG & GridION & R9.4.1 & 256 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB29504} & \texttt{ERR2887851} & Zymo-LOG & PromethION & R9.4.1 & 1.9 TB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB29504} & \texttt{ERR2887852} & Zymo-LOG & PromethION & R9.4.1 & 56 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB30574} & \texttt{ERR3148725} & Synthetic mix of two Zika viruses & GridION & R9.4.1* & 80 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB30946} & \texttt{ERR3132323} & RevMet nanopore reads - leaf tissue DNA mock mix & MinION & R9.4.1* & 2.5 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB30946} & \texttt{ERR3132324} & RevMet nanopore reads - bee-collected pollen sam & MinION & R9.4.1* & 2.4 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB30946} & \texttt{ERR3132325} & RevMet nanopore reads - bee-collected pollen sam & MinION & R9.4.1* & 12 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB30946} & \texttt{ERR3132326} & RevMet nanopore reads - bee-collected pollen sam & MinION & R9.4.1* & 3.7 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB30946} & \texttt{ERR3132327} & RevMet nanopore reads - bee-collected pollen sam & MinION & R9.4.1* & 3.2 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB32674} & \texttt{ERR3336964} & ZymoBIOMICS Microbial Community DNA Standard (D6 & MinION & R9.4.1 & 132 GB & \textcolor{gray}{not downloaded} \\
+\tierB & \texttt{PRJEB32674} & \texttt{ERR3813597} & ZymoBIOMICS Microbial Community DNA Standard (D6 & MinION & R10.0 & 220 GB & \textcolor{gray}{not downloaded} \\
+\tierB & \texttt{PRJEB32674} & \texttt{ERR3813598} & ZymoBIOMICS Microbial Community DNA Standard (D6 & MinION & R10.0 & 61 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB32674} & \texttt{ERR4667689} & ZymoBIOMICS Microbial Community DNA Standard (D6 & MinION & R9.4.1 & 178 GB & \textcolor{gray}{not downloaded} \\
+\tierB & \texttt{PRJEB32674} & \texttt{ERR4667690} & ZymoBIOMICS Microbial Community DNA Standard (D6 & MinION & R10.3 & 121 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB39267} & \texttt{ERR4586519} & Mock\_WMGS & MinION & R9.4.1* & 13 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB39267} & \texttt{ERR4586520} & Mock\_16S & MinION & R9.4.1* & 2.1 GB & \textcolor{gray}{not downloaded} \\
+\tierB & \texttt{PRJEB43406} & \texttt{ERR5518604} & SA-RHK-2038 & PromethION & R10.4 & 596 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5897838} & Nanopore Adaptive Sampling Mock 1.7kbp & MinION & R9.4.1 & 6.1 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5897839} & Nanopore Adaptive Sampling Mock 1.7kbp & MinION & R9.4.1 & 5.4 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5897840} & Nanopore Adaptive Sampling Mock 1.7kbp & MinION & R9.4.1 & 5.2 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5898676} & Nanopore Adaptive Sampling Mock 1.7kbp & GridION & R9.4.1 & 4.5 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5898678} & Nanopore Adaptive Sampling Mock 1.7kbp & GridION & R9.4.1 & 3.9 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5898679} & Nanopore Adaptive Sampling Mock 1.7kbp & GridION & R9.4.1 & 4.3 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5898680} & Nanopore Adaptive Sampling Mock 1.7kbp & GridION & R9.4.1 & 3.7 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5898682} & Nanopore Adaptive Sampling Mock 1.7kbp & GridION & R9.4.1 & 3.7 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5898684} & Nanopore Adaptive Sampling Mock 1.7kbp & GridION & R9.4.1 & 56 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5903399} & Nanopore Adaptive Sampling Mock 4.7kbp & GridION & R9.4.1 & 3.4 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5903404} & Nanopore Adaptive Sampling Mock 4.7kbp & GridION & R9.4.1 & 2.1 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5903406} & Nanopore Adaptive Sampling Mock 4.7kbp & GridION & R9.4.1 & 2.2 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5903407} & Nanopore Adaptive Sampling Mock 4.7kbp & GridION & R9.4.1 & 1.5 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5903409} & Nanopore Adaptive Sampling Mock 4.7kbp & GridION & R9.4.1 & 1.1 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5903411} & Nanopore Adaptive Sampling Mock 4.7kbp & GridION & R9.4.1 & 1.2 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5903414} & Nanopore Adaptive Sampling Mock 4.7kbp & GridION & R9.4.1 & 1.1 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5903415} & Nanopore Adaptive Sampling Mock 4.7kbp & GridION & R9.4.1 & 4.6 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5903417} & Nanopore Adaptive Sampling Mock 4.7kbp & GridION & R9.4.1 & 24 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5909878} & Nanopore Adaptive Sampling Mock 12.8kbp & GridION & R9.4.1 & 3.2 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5909880} & Nanopore Adaptive Sampling Mock 12.8kbp & GridION & R9.4.1 & 4.6 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5909882} & Nanopore Adaptive Sampling Mock 12.8kbp & GridION & R9.4.1 & 5.2 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5909883} & Nanopore Adaptive Sampling Mock 12.8kbp & MinION & R9.4.1 & 3.5 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5909884} & Nanopore Adaptive Sampling Mock 12.8kbp & GridION & R9.4.1 & 2.8 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5909885} & Nanopore Adaptive Sampling Mock 12.8kbp & GridION & R9.4.1 & 2.8 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5909886} & Nanopore Adaptive Sampling Mock 12.8kbp & GridION & R9.4.1 & 2.4 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5909887} & Nanopore Adaptive Sampling Mock 12.8kbp & GridION & R9.4.1 & 2.4 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5909888} & Nanopore Adaptive Sampling Mock 12.8kbp & GridION & R9.4.1 & 84 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5914365} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 4.7 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5914366} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 5.5 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5914368} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 9.5 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5914369} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 4.8 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5914370} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 4.9 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5914372} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 4.8 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5914373} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 4.5 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5914374} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 96 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5918373} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 5.9 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5918375} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 6.0 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5918376} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 128 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5918377} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 5.3 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5918378} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 5.5 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5918380} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 5.3 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5918381} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 5.4 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5918382} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 9.0 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5919254} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 5.2 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5919255} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 6.4 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5919256} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 6.1 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5919257} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 5.7 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5919570} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 154 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5922338} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 227 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5927126} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 228 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5947506} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 103 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR5947685} & Nanopore Adaptive Sampling Mock 10.6kbp & GridION & R9.4.1 & 119 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR7012817} & ZymoBIOMICS Gut Microbial Standard & GridION & R9.4.1 & 4.6 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR7012818} & ZymoBIOMICS Gut Microbial Standard & GridION & R9.4.1 & 4.8 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR7012820} & ZymoBIOMICS Gut Microbial Standard & GridION & R9.4.1 & 4.9 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR7012821} & ZymoBIOMICS Gut Microbial Standard & GridION & R9.4.1 & 5.0 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR7012827} & ZymoBIOMICS Gut Microbial Standard & GridION & R9.4.1 & 4.7 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR7012828} & ZymoBIOMICS Gut Microbial Standard & GridION & R9.4.1 & 4.9 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR7012830} & ZymoBIOMICS Gut Microbial Standard & GridION & R9.4.1 & 4.5 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR7012831} & ZymoBIOMICS Gut Microbial Standard & GridION & R9.4.1 & 4.4 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB44844} & \texttt{ERR7012832} & ZymoBIOMICS Gut Microbial Standard & GridION & R9.4.1 & 4.6 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB48692} & \texttt{ERR9580865} & Reads for ZymoBIOMICS HMW DNA Standard & MinION & R9.4.1 & 569 GB & \cellcolor{warn}\textbf{Partially downloaded: FASTQ + raw 252/569 GB (interrupted)} \\
+\tierB & \texttt{PRJEB48692} & \texttt{ERR9581684} & Reads for ZymoBIOMICS HMW DNA Standard & PromethION & R10.4 & 1.3 TB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB51967} & \texttt{ERR9630949} & Zymo Log Community & GridION & R9.4.1* & 101 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB51967} & \texttt{ERR9630950} & Zymo Log Community & GridION & R9.4.1* & 98 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB54092} & \texttt{ERR9951990} & zymo & MinION & R9.4.1* & 176 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB64570} & \texttt{ERR11759632} & zymo-hmw-mock-5khz & GridION & R10.4.1 (5 kHz) & 183 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB65462} & \texttt{ERR11924124} & zymo hmw mock & PromethION & R10.4.1 (5 kHz) & 621 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB74343} & \texttt{ERR13034758} & zymo\_HMW & PromethION & R10.4.1 & 182 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB74343} & \texttt{ERR14125591} & Zymomonas mobilis DSMZ22645 & PromethION & R10.4.1 & 0.5 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB74343} & \texttt{ERR14125707} & Zymomonas mobilis DSMZ22645 (CVM) & PromethION & R10.4.1 & 0.8 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB74343} & \texttt{ERR14127472} & Zymo Oral & PromethION & R10.4.1 & 26 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB74343} & \texttt{ERR14127741} & Zymo Oral & PromethION & R10.4.1 & 30 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB74343} & \texttt{ERR14128250} & Zymo Oral & PromethION & R10.4.1 & 29 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB74343} & \texttt{ERR14128668} & Zymo Gut & PromethION & R10.4.1 & 165 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB74343} & \texttt{ERR14128669} & Zymo Fecal & PromethION & R10.4.1 & 214 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB74343} & \texttt{ERR14128670} & Zymo Fecal & PromethION & R10.4.1 & 202 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB74343} & \texttt{ERR14128671} & Zymo Gut & PromethION & R10.4.1 & 220 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB74343} & \texttt{ERR14128672} & Zymo Fecal & PromethION & R10.4.1 & 205 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB74343} & \texttt{ERR14128673} & Zymo Gut & PromethION & R10.4.1 & 136 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB85558} & \texttt{ERR14789831} & ZymoFecal & PromethION & R10.4.1 (5 kHz) & 1.0 TB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB85558} & \texttt{ERR14789832} & ZymoGut & PromethION & R10.4.1 (5 kHz) & 559 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJEB85558} & \texttt{ERR14789833} & ZymoHMW & PromethION & R10.4.1 (5 kHz) & 653 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB8672} & \texttt{ERR1713483} & Ecoli & MinION & R7.3 & 1.6 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB8672} & \texttt{ERR1713484} & Equal\_v5 & MinION & R7.3 & 0.9 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB8672} & \texttt{ERR1713485} & Equal\_v6 & MinION & R7.3 & 1.9 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB8672} & \texttt{ERR1713486} & Maeru & MinION & R7.3 & 0.9 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB8672} & \texttt{ERR1713487} & Pfluor & MinION & R7.3 & 1.4 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB8672} & \texttt{ERR1713488} & Rare\_v6 & MinION & R7.3 & 1.4 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB8672} & \texttt{ERR1713489} & Selong & MinION & R7.3 & 0.3 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB8672} & \texttt{ERR1713490} & Staggered & MinION & R7.3 & 3.2 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB8716} & \texttt{ERR776677} & VCUEGLequal & MinION & R7.3 & 1.3 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB8716} & \texttt{ERR776678} & VCUEGLequal & MinION & R7.3 & 4.1 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB8730} & \texttt{ERR850237} & Microbial Mock Community BEI & MinION & R7.3 & 0.8 GB & \textcolor{gray}{not downloaded} \\
+\tierC & \texttt{PRJEB8730} & \texttt{ERR923431} & Microbial Mock Community BEI & MinION & R7.3 & 0.8 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{fungal\_ITS\_2025.09} & \texttt{T1\_B1-B3} & 3 POD5 file(s) & PromethION & R10.4.1 & 40 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{zymo\_16s\_2025.09} & \texttt{MSplus} & 4 POD5 file(s) & PromethION & R10.4.1 & 19 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{zymo\_16s\_2025.09} & \texttt{gutMock} & 4 POD5 file(s) & PromethION & R10.4.1 & 19 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{zymo\_fecal\_2025.05} & \texttt{PAU85136} & 9107 POD5 file(s) & PromethION & R10.4.1 & 2.7 TB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{zymo\_fecal\_2025.05} & \texttt{PAW10254} & 245 POD5 file(s) & PromethION & R10.4.1 & 2.6 TB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127150} & 1xMock Community CAP2.0 Rep C & GridION & R9.4.1* & 52 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127151} & 1xMock Community CAP2.0 Rep B & GridION & R9.4.1* & 52 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127152} & 1xMock Community 3Peaks Rep C & GridION & R9.4.1* & 32 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127153} & 1xMock Community 3Peaks Rep B & GridION & R9.4.1* & 59 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127154} & 1XSpiked Stool CAP2.0 Rep B & GridION & R9.4.1* & 12 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127155} & 1XSpiked Stool CAP2.0 Rep A & GridION & R9.4.1* & 14 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127156} & 1XSpiked Stool 3Peaks Rep C & GridION & R9.4.1* & 41 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127157} & Mockcommunityonly1x & GridION & R9.4.1* & 55 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127164} & 10\_Spiked-Stool\_C\_3-Peaks\_1 & GridION & R9.4.1* & 25 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127165} & 10\_Spiked-Stool\_B\_3-Peaks\_1 & GridION & R9.4.1* & 66 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127166} & 1XSpiked Stool 3Peaks Rep B & GridION & R9.4.1* & 31 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127167} & 100\_Spiked-Stool\_C\_CAP-2\_2 & GridION & R9.4.1* & 33 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127168} & 100\_Spiked-Stool\_B\_CAP-2\_2 & GridION & R9.4.1* & 42 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127169} & 100\_Spiked-Stool\_C\_3-Peaks\_1 & GridION & R9.4.1* & 72 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127170} & 100\_Spiked-Stool\_B\_3-Peaks\_1 & GridION & R9.4.1* & 53 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127171} & 10\_Spiked-Stool\_C\_CAP-2\_2 & GridION & R9.4.1* & 37 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127172} & 10\_Spiked-Stool\_B\_CAP-2\_2 & GridION & R9.4.1* & 49 GB & \textcolor{gray}{not downloaded} \\
+\tierB & \texttt{PRJNA1114081} & \texttt{SRR29127173} & 1X Mock Community Three Peaks all R10 & GridION & R10.3* & 198 GB & \textcolor{gray}{not downloaded} \\
+\tierB & \texttt{PRJNA1114081} & \texttt{SRR29127174} & 1X Spiked Stool Three Peaks all R10 & GridION & R10.3* & 102 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127175} & 1X Spiked Stool CAP 2.0 & GridION & R9.4.1* & 15 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127176} & 1X Spiked Stool Three Peaks & GridION & R9.4.1* & 32 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127177} & 1X Mock Community CAP 2.0 & GridION & R9.4.1* & 31 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA1114081} & \texttt{SRR29127178} & 1X Mock Community Three Peaks & GridION & R9.4.1* & 33 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA604456} & \texttt{SRR13127885} & Zymo HMW & MinION & R9.4.1 & 210 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA604456} & \texttt{SRR13127886} & Zymo HMW & MinION & R9.4.1 & 259 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA604456} & \texttt{SRR13127887} & Zymo HMW & MinION & R9.4.1 & 362 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA604456} & \texttt{SRR13127888} & Zymo HMW & MinION & R9.4.1 & 89 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA604456} & \texttt{SRR13127889} & Zymo HMW & MinION & R9.4.1 & 164 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA730551} & \texttt{SRR24403163} & PCDNA-nano & MinION & R9.4.1* & 6.3 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA730551} & \texttt{SRR24403164} & PC-nano & MinION & R9.4.1* & 1.2 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA994188} & \texttt{SRR25423905} & NanoDeep\_mock & MinION & R9.4.1 & 16 GB & \cellcolor{warn}\textbf{Partially downloaded: FASTQ only, raw not downloaded} \\
+\tierA & \texttt{PRJNA994188} & \texttt{SRR26403064} & NanoDeep\_mock-2 & MinION & R9.4.1 & 5.7 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA994188} & \texttt{SRR26403065} & NanoDeep\_mock-2 & MinION & R9.4.1 & 3.1 GB & \textcolor{gray}{not downloaded} \\
+\tierA & \texttt{PRJNA994188} & \texttt{SRR26403066} & NanoDeep\_mock-2 & MinION & R9.4.1 & 12 GB & \cellcolor{warn}\textbf{Partially downloaded: FASTQ only, raw not downloaded} \\
+\bottomrule
+\end{longtable}
+\end{center}
+\end{landscape}
+
+\end{document}

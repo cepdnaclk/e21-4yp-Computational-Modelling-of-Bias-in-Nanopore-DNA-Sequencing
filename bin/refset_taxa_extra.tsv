@@ -1,0 +1,22 @@
+# Extra bacterial genera for the data-driven reference set (docs/phase1_tool_refdb_gaps.pdf, R2).
+# Rule: every genus with >= 0.5% of classified reads in Kraken2 standard_16gb (lab Guppy 6.2.1 HAC reads,
+# pass or fail, 7/10 FAST5 files; ~/tmp/holes_check) that is not already in bin/refset_taxa.tsv.
+# Homo and Escherichia go to the contaminant panel instead. Rule applied 2026-12-13.
+# Paracoccus is given as taxid 265: the name also matches a scale-insect genus, which NCBI datasets refuses.
+# Provisional: re-check against the core_nt broad first pass before freezing refset.
+bacteria	Cobetia
+bacteria	Salinicola
+bacteria	Okibacterium
+bacteria	265
+bacteria	Halopseudomonas
+bacteria	Citromicrobium
+bacteria	Roseivirga
+bacteria	Rhodococcus
+bacteria	Mesoflavibacter
+bacteria	Halomonas
+bacteria	Zunongwangia
+bacteria	Pseudomonas
+bacteria	Alloalcanivorax
+bacteria	Microbacterium
+bacteria	Curtobacterium
+bacteria	Streptomyces

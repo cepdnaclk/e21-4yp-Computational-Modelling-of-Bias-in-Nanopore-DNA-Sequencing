@@ -1,0 +1,280 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{booktabs,tabularx,array}
+\usepackage{xcolor,listings,enumitem,titlesec,fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tcolorbox}
+\definecolor{acc}{HTML}{1F5F8B}
+\definecolor{codebg}{HTML}{F4F6F8}
+\definecolor{good}{HTML}{E5F4E4}
+\definecolor{warn}{HTML}{F9EEDA}
+\definecolor{bad}{HTML}{F8E1E1}
+\titleformat{\section}{\large\bfseries\color{acc}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\setlength{\parskip}{0.45em}\setlength{\parindent}{0pt}\setlength{\emergencystretch}{3em}
+\setlist{itemsep=0.15em,topsep=0.25em}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},frame=single,rulecolor=\color{codebg},
+  breaklines=true,breakatwhitespace=false,columns=fullflexible,keepspaces=true,showstringspaces=false,
+  xleftmargin=0.3em,xrightmargin=0.3em,aboveskip=0.5em,belowskip=0.6em,upquote=true,language=bash,
+  literate={-}{{\char45}}1 {~}{{\char126}}1}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}\renewcommand{\arraystretch}{1.25}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize Background vs detached processes}\fancyfoot[R]{\footnotesize\thepage}
+\newtcolorbox{keypoint}{colback=good,colframe=good,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{caution}{colback=warn,colframe=warn,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{problem}{colback=bad,colframe=bad,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+\begin{document}
+
+{\LARGE\bfseries\color{acc} Running long jobs on the server: background vs detached}\\[0.3em]
+{\large How to start, watch and stop them, and how to write scripts that survive hours of running}\\[0.2em]
+{\small e21-4yp Computational Modelling of Bias in Nanopore DNA Sequencing \textbullet{} 13 December 2026}
+
+\vspace{0.4em}
+\begin{keypoint}
+\textbf{Short answer.}
+\begin{itemize}[leftmargin=1.2em]
+\item A \textbf{background} job (\texttt{cmd \&}) frees your prompt but still belongs to your terminal. Close the
+      SSH session and it is usually killed.
+\item A \textbf{detached} job has no terminal at all and keeps running after you log out. On this server,
+      use \texttt{setsid nohup \ldots{} > log 2>\&1 < /dev/null \&} for unattended jobs, or a \texttt{tmux} /
+      \texttt{screen} session when you want to come back and watch or type into it.
+\item Anything that runs for more than a few minutes (database downloads, basecalling, the Nextflow
+      pipeline) should be \textbf{detached}, write a \textbf{log}, and be \textbf{resumable}.
+\end{itemize}
+\end{keypoint}
+
+\section{What actually happens when you log out}
+
+Every command you type in a terminal belongs to a \emph{session} whose \emph{controlling terminal} is your SSH
+connection. Inside that session, each pipeline you start is a \emph{process group} (a ``job''). When the SSH
+connection closes, the kernel and the shell send \textbf{SIGHUP} (``hang-up'') to the jobs of that session, and
+the default reaction to SIGHUP is to exit. A job also dies or stops if it tries to read from, or (sometimes)
+write to, a terminal that is gone.
+
+So a job survives logout only if it (1) ignores or never receives SIGHUP and (2) does not use the terminal for
+input or output. Every method below is a different way to get those two properties.
+
+\begin{table}[h]\centering\small
+\begin{tabularx}{\linewidth}{L{3.4cm}L{2.0cm}L{2.2cm}Y}
+\toprule
+Method & Survives logout? & Can re-attach? & Use it for\\
+\midrule
+\texttt{cmd \&} & usually no & no (\texttt{fg} only in the same shell) & a short job while you keep typing\\
+\texttt{nohup cmd \&} & yes, mostly & no & simple unattended jobs\\
+\texttt{cmd \& disown} & yes, mostly & no & you forgot \texttt{nohup}\\
+\texttt{setsid nohup cmd \ldots \&} & \textbf{yes} & no & \textbf{unattended jobs: downloads, builds, pipeline}\\
+\texttt{tmux} / \texttt{screen} & yes & \textbf{yes} & interactive jobs you want to watch, or that may ask for input\\
+\texttt{systemd-run --user} & only with linger & logs via \texttt{journalctl} & not usable here yet (\texttt{Linger=no})\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Background jobs (tied to the terminal)}
+
+\begin{lstlisting}
+long_command > job.log 2>&1 &      # start in the background; the prompt returns
+jobs -l                            # list background jobs of THIS shell, with PIDs
+fg %1                              # bring job 1 back to the foreground
+# Ctrl+Z                           # pause the foreground job ...
+bg %1                              # ... and let it continue in the background
+kill %1                            # stop job 1
+wait                               # wait for all background jobs of this shell
+\end{lstlisting}
+
+\begin{caution}
+\textbf{Limits.} \texttt{jobs}, \texttt{fg} and \texttt{\%1} only work in the shell that started the job. If the
+SSH connection drops, the job normally receives SIGHUP and dies. Without \texttt{> job.log 2>\&1}, its output
+goes to the terminal and is lost (or the job stops when the terminal is gone).
+\end{caution}
+
+\section{Detached jobs (independent of the terminal)}
+
+\subsection{The recommended one-liner: \texttt{setsid nohup}}
+\begin{lstlisting}
+cd ~/e21-4yp-Computational-Modelling-of-Bias-in-Nanopore-DNA-Sequencing
+setsid nohup bin/download_databases.sh core_nt \
+    > ~/dna_data/FYP/databases/download_core_nt_$(date +%F).log 2>&1 < /dev/null &
+\end{lstlisting}
+Each part does one job:
+\begin{itemize}
+\item \texttt{setsid}: starts the command in a \textbf{new session} with no controlling terminal, so the hang-up
+      of your SSH session never reaches it. It also becomes its own process group, which makes stopping it
+      cleanly easy (Section~\ref{sec:stop}).
+\item \texttt{nohup}: ignore SIGHUP anyway (belt and braces).
+\item \texttt{> log 2>\&1}: send both normal output and errors to a log file. Put the date in the name.
+\item \texttt{< /dev/null}: no input from the terminal; a command that tries to ask a question gets end-of-file
+      instead of hanging forever.
+\item \texttt{\&}: return the prompt immediately.
+\end{itemize}
+The scripts in \texttt{bin/} that run for hours print this exact recipe in their header
+(\texttt{bin/download\_databases.sh}).
+
+\subsection{Rescuing a job you started in the foreground}
+\begin{lstlisting}
+# job is running in the foreground and you need to log out:
+# Ctrl+Z            pause it
+bg                  # continue it in the background
+disown -h %1        # tell the shell not to send it SIGHUP on exit
+\end{lstlisting}
+Its output still points at the old terminal, so anything it prints after logout is lost. Use this only as a
+rescue; next time start it with \texttt{setsid nohup}.
+
+\subsection{Terminal multiplexers: \texttt{tmux} and \texttt{screen}}
+A multiplexer keeps a virtual terminal alive on the server. You detach from it, log out, log in again and
+re-attach to see the job exactly as you left it. Use this for interactive work (an R or Python session, a
+command that might prompt, watching a progress bar).
+\begin{lstlisting}
+tmux new -s core_nt            # new named session; run your command inside it
+# Ctrl+B then D                # detach (job keeps running)
+tmux ls                        # list sessions
+tmux attach -t core_nt         # re-attach
+tmux kill-session -t core_nt   # end the session (kills its jobs)
+
+screen -S download_srr         # same idea with screen
+# Ctrl+A then D                # detach
+screen -ls                     # list
+screen -r download_srr         # re-attach
+\end{lstlisting}
+Still redirect output to a log inside the session (\texttt{cmd 2>\&1 | tee job.log}): scroll-back is limited,
+and an idle session gives no record of what happened. Close sessions when the job is done: on 13 December
+three \texttt{screen} sessions from 8 December were still open with finished downloads in them.
+
+\subsection{systemd user services (not yet available here)}
+\texttt{systemd-run --user --unit=core\_nt bin/download\_databases.sh core\_nt} gives restart-on-failure and
+logs in \texttt{journalctl --user -u core\_nt}. On this server \texttt{Linger=no} for our account, so user
+services are stopped at logout. An administrator would have to run \texttt{loginctl enable-linger} first; until
+then use \texttt{setsid nohup}.
+
+\section{Watching a detached job}
+\begin{lstlisting}
+tail -f job.log                                   # follow the log (Ctrl+C stops tail, not the job)
+grep '^\[' job.log | tail                         # only our timestamped progress lines
+ps -eo pid,pgid,etime,args | grep '[d]ownload_databases'   # is it running? since when?
+pgrep -af download_databases                      # same, shorter
+du -sh ~/dna_data/FYP/databases/refdb/core_nt     # growing on disk?
+df -h ~/dna_data                                  # enough space left?
+\end{lstlisting}
+The \texttt{[d]ownload} trick keeps \texttt{grep} from matching its own command line.
+
+\section{Stopping a detached job safely}\label{sec:stop}
+A script starts child processes (\texttt{curl}, \texttt{datasets}, subshells). Killing only the parent can
+leave the children running, still writing files. Kill the whole \textbf{process group} instead; with
+\texttt{setsid} the group ID equals the PID of the script.
+\begin{lstlisting}
+ps -eo pid,pgid,args | grep '[d]ownload_databases.sh core_nt'   # note the PGID
+kill -TERM -- -<PGID>          # minus sign = the whole group; lets it clean up
+sleep 5; ps -eo pid,pgid,args | grep '[d]ownload_databases'     # check it is gone
+kill -KILL -- -<PGID>          # only if it ignored TERM
+\end{lstlisting}
+
+\begin{problem}
+\textbf{Mistakes we made on 13 December, so you do not repeat them.}
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{Killing the wrong group.} The PGID of the \emph{launcher} shell was killed instead of the job's
+      own group (\texttt{setsid} had given the job a new one). The job kept running.
+\item \textbf{\texttt{pkill -f} matched itself.} \texttt{pkill -f 'download\_databases.sh gaps'} also matched the
+      shell that ran \texttt{pkill}, because that shell's command line contained the same text, and killed it.
+      Prefer \texttt{kill} with a PID or PGID you have just looked up.
+\item \textbf{Two copies at once.} For a minute the old and the new job both appended to the same
+      \texttt{refset.tsv.part}. A lock (Section~\ref{sec:lock}) would have refused to start the second copy.
+\item \textbf{Editing a running script.} Bash reads a script \emph{while} it runs, so editing it in place can
+      make the running job execute garbage. Write the new version to another file and \texttt{mv} it over the
+      old one (the running job keeps the old file open), or wait until the job ends.
+\end{enumerate}
+\end{problem}
+
+\section{Guidelines for scripts that run for hours}
+
+\subsection{Fail loudly}
+\begin{lstlisting}
+#!/usr/bin/env bash
+set -euo pipefail     # stop on any error (-e), on unset variables (-u), on errors inside pipes (pipefail)
+log() { printf '[%(%F %H:%M:%S)T] %s\n' -1 "$*"; }   # timestamped progress lines, easy to grep
+log "core_nt: start"
+\end{lstlisting}
+Without \texttt{pipefail}, \texttt{curl \ldots{} | tar -x} ``succeeds'' even if the download failed half-way.
+
+\subsection{Make every step resumable (idempotent)}
+A long job will be interrupted: network errors, reboots, a full disk. Rerunning it must continue, not start
+again or duplicate work.
+\begin{itemize}
+\item \textbf{Skip what is finished}, judged by a real result, not by the folder existing:
+      \texttt{[[ -s "\$out/hash.k2d" ]] \&\& return}.
+\item \textbf{Write to a temporary name, then rename}: \texttt{> out.part} then \texttt{mv out.part out}.
+      A rename is atomic, so a half-written file never looks finished.
+\item \textbf{Done markers} for steps with no single output file: \texttt{touch "\$d/.done\_bacteria"}.
+\item \textbf{Resume downloads}: \texttt{curl -C -}, \texttt{wget -c}, \texttt{update\_blastdb.pl} and
+      \texttt{k2 download-library --resume} all continue partial files.
+\end{itemize}
+
+\subsection{Retry the network, then give up clearly}
+Public servers (NCBI, ENA, S3) drop connections; the \texttt{curl: (56) \ldots{} unexpected eof} errors in our
+logs are this. Retry with a pause, a limited number of times, then exit with an error so that the failure is
+visible.
+\begin{lstlisting}
+retry() { local i; for i in 1 2 3 4 5; do "$@" && return 0
+          log "  $1 failed (try $i/5); retrying in 60 s"; sleep 60; done; return 1; }
+curl -fL --retry 10 --retry-delay 30 -C - -o file.tar.gz "$URL"   # -f: HTTP errors count as failures
+\end{lstlisting}
+After the last try, the script should stop (as \texttt{fetch\_refset} did with ``giving up on Paracoccus'')
+rather than carry on with a missing piece.
+
+\subsection{Check that what arrived is complete}
+A file that exists is not necessarily complete: on 13 December the ERR9580865 raw archive was 252 of 296 GB
+after its download had died. Check every download before using it:
+\begin{lstlisting}
+md5sum -c file.tar.gz.md5          # when the server publishes checksums (NCBI BLAST, taxdump)
+gzip -t file.fastq.gz              # gzip integrity
+unzip -tq file.zip                 # zip integrity (NCBI datasets)
+tar -tzf file.tar.gz > /dev/null   # tar readable to the end
+[[ $(grep -c '^>' out.fa) -eq $(wc -l < accessions.txt) ]]   # expected number of records
+\end{lstlisting}
+Compare the final size with the size the server reports (\texttt{curl -sI URL | grep -i content-length}).
+
+\subsection{Prevent two copies from running}\label{sec:lock}
+\begin{lstlisting}
+exec 9> "$DB/.download_databases.lock"
+flock -n 9 || { echo "another download_databases.sh is running"; exit 1; }
+\end{lstlisting}
+The lock is released automatically when the script exits, even after a crash.
+
+\subsection{Clean up and record what happened}
+\begin{itemize}
+\item \textbf{Temporary files}: \texttt{trap 'rm -rf "\$TMPDIR/ds"' EXIT} removes them however the script ends.
+\item \textbf{Provenance}: write a \texttt{SOURCE.txt} next to every database with the URL, the date, the tool
+      version and checksums. Public databases change (core\_nt is updated regularly), so the date is part of
+      the result.
+\item \textbf{Final line}: end the log with a clear marker (\texttt{finished: core\_nt}); its absence tells you
+      the job died.
+\item \textbf{Exit codes}: \texttt{0} for success, non-zero for failure, so other scripts and Nextflow can react.
+\end{itemize}
+
+\subsection{Be a good neighbour on a shared server}
+\begin{itemize}
+\item \textbf{Check space first}: \texttt{df -h \textasciitilde/dna\_data}; core\_nt needs up to $\sim$580 GB
+      while it downloads.
+\item \textbf{Lower priority} for bulk work: \texttt{nice -n 10 ionice -c3 cmd} lets interactive users and the
+      sequencing software (MinKNOW and the Dorado basecall server run on this machine) go first.
+\item \textbf{Limit threads} (\texttt{THREADS=16}) rather than using all 94 cores.
+\item \textbf{Respect remote servers}: one remote BLAST request at a time, at least 10 s apart; parallel
+      downloads only where the service allows them.
+\item \textbf{Put a time limit} on steps that can hang: \texttt{timeout 2h cmd}.
+\end{itemize}
+
+\section{Checklist before you start a long job}
+\begin{enumerate}
+\item Script has \texttt{set -euo pipefail}, timestamped logging and a final ``finished'' line.
+\item Every step skips finished work, writes \texttt{.part} files and renames them, and retries the network.
+\item Downloads are verified (checksum, archive test or record count) before they are used.
+\item A lock stops a second copy; you checked nothing is already running (\texttt{pgrep -af}).
+\item Enough disk space (\texttt{df -h}).
+\item Started with \texttt{setsid nohup \ldots{} > dated.log 2>\&1 < /dev/null \&}.
+\item Checked the log after a minute to see that it really started (\texttt{tail} the log, \texttt{ps}).
+\item Know how to stop it: note the PGID.
+\end{enumerate}
+
+\end{document}

@@ -1,0 +1,366 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{booktabs,longtable,array}
+\usepackage{xcolor,enumitem,titlesec,fancyhdr,amsmath}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tcolorbox}
+\definecolor{acc}{HTML}{1F5F8B}
+\definecolor{good}{HTML}{E5F4E4}
+\titleformat{\section}{\large\bfseries\color{acc}}{\thesection}{0.6em}{}
+\setlength{\parskip}{0.45em}\setlength{\parindent}{0pt}\setlength{\emergencystretch}{3em}
+\setlist{itemsep=0.15em,topsep=0.25em}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\arraystretch}{1.2}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize Glossary of biological and scientific terms}\fancyfoot[R]{\footnotesize\thepage}
+\newtcolorbox{keypoint}{colback=good,colframe=good,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+% one glossary table per section: term | meaning | where it appears in this project
+\newenvironment{gloss}{\small\begin{longtable}{@{}L{3.2cm}L{8.0cm}L{4.9cm}@{}}
+\toprule \textbf{Term} & \textbf{Meaning} & \textbf{In this project}\\ \midrule \endhead
+\bottomrule \endfoot}{\end{longtable}}
+\newcommand{\g}[3]{\textbf{#1} & #2 & {\color{black!70}#3}\\}
+
+\begin{document}
+
+{\LARGE\bfseries\color{acc} Glossary: biology and science behind the project}\\[0.3em]
+{\large Terms and concepts used so far in the repository, grouped by pipeline stage}\\[0.2em]
+{\small e21-4yp Computational Modelling of Bias in Nanopore DNA Sequencing \textbullet{} 13 December 2026}
+
+\vspace{0.4em}
+\begin{keypoint}
+\textbf{The project in one paragraph.} DNA was extracted from a green seaweed from a Sri Lankan lagoon
+(sample \texttt{seaweed\_green\_jafna\_A}) and sequenced on an Oxford Nanopore MinION (R9.4.1 flow cell,
+SQK-LSK110 kit). Most reads came from bacteria, and very few from the seaweed itself. Phase~1 asks
+\emph{where along the pipeline} this host--microbe composition bias arises: in the wet lab (extraction,
+library preparation), in basecalling, trimming, quality filtering, host mapping or taxonomic classification,
+or in the choice of reference database. The terms below are the vocabulary needed to read the
+literature review, \texttt{config/experiment.yaml}, the \texttt{docs/} reports and the pipeline outputs.
+\end{keypoint}
+
+Sources: \texttt{README.md}, \texttt{config/experiment.yaml}, \texttt{bin/}, the literature review,
+\texttt{docs/phase1\_tool\_refdb\_gaps}, \texttt{docs/ncbi\_ebi\_data\_guide},
+\texttt{docs/mock\_community\_dataset\_guide}, \texttt{docs/raw\_signal\_mock\_datasets}.
+
+%--------------------------------------------------------------------------------------------------
+\section{The sample: seaweed, its microbes and its DNA}
+\begin{gloss}
+\g{Host}{The organism the sample was taken from (here, the seaweed), as opposed to the microbes living on
+it. ``Host share'' is the fraction of reads that come from it.}{The quantity RQ1 is about. Defined three
+different ways in the current scripts (gaps report R8).}
+\g{Macroalga / seaweed}{A large, multicellular alga, visible to the eye. Green, brown and red seaweeds are
+only distantly related to one another.}{The literature review notes that no reviewed study uses a
+macroalgal host.}
+\g{Chlorophyta}{The green algae (excluding the land-plant lineage). NCBI taxid 3041.}{Organelle panel and
+the Kraken2 \texttt{standard\_greenalgae} build use every Chlorophyta genome.}
+\g{Ulvophyceae}{The class of mostly marine green seaweeds; includes \textit{Ulva}, \textit{Cladophora},
+\textit{Chaetomorpha}, \textit{Caulerpa}, \textit{Codium}, \textit{Halimeda}.}{Candidate host groups if
+the host is not \textit{Ulva} (R1).}
+\g{\textit{Ulva}}{Sea lettuce, a common green seaweed genus. NCBI taxid 3118.}{Assumed host:
+\texttt{host\_taxid: 3118}, \texttt{ulva\_chloroplast}, \texttt{ulva\_refset}. Only 0.1--0.3\% of reads
+match it, so the host identity is in doubt.}
+\g{Brown algae (Phaeophyceae), red algae (Rhodophyta)}{Other seaweed lineages: \textit{Saccharina},
+\textit{Ectocarpus} (brown), \textit{Pyropia} (red). Not closely related to green algae.}{In
+\texttt{refset} as ``other algae''; they attract spurious k-mer hits, so they should be labelled decoys
+(R3).}
+\g{Microbiome, microbial community}{All the microorganisms (here mostly bacteria) living in or on a
+host.}{The ``microbe'' part of the host--microbe ratio.}
+\g{Holobiont}{A host together with its associated microbes, treated as one biological unit.}{Framing in
+the literature review.}
+\g{Epiphyte}{An organism that lives on the surface of another (bacteria on a seaweed blade).}{Why
+seaweed samples carry many bacteria.}
+\g{Metagenome / metagenomics}{All DNA in a mixed sample / sequencing it without isolating each organism.
+\emph{Shotgun} metagenomics sequences random fragments of all DNA.}{This project is shotgun
+metagenomics of one seaweed sample.}
+\g{Amplicon sequencing}{Sequencing only one PCR-amplified marker gene, such as 16S rRNA. Opposite of
+shotgun (WGS).}{Excluded: Emu and 16S data sets do not fit (T2; mock-community guide).}
+\g{Genus, species, strain}{Taxonomic ranks from broad to narrow. A strain is one lineage within a
+species (e.g.\ \textit{E. coli} K-12).}{Reports are at genus level; species calls at $\sim$300 bp are
+unreliable.}
+\g{Bacterial groups in the sample}{\textit{Cobetia}, \textit{Salinicola}, \textit{Halomonas} and
+\textit{Pseudoalteromonas} (Gammaproteobacteria, marine), \textit{Paracoccus} and \textit{Roseobacter}
+clade (Alphaproteobacteria), \textit{Okibacterium}, \textit{Rhodococcus}, \textit{Streptomyces}
+(Actinomycetota), \textit{Roseivirga}, \textit{Mesoflavibacter}, \textit{Zobellia} (Bacteroidota /
+Flavobacteriia).}{Top genera in Kraken2 Standard; \texttt{bin/refset\_taxa.tsv} and
+\texttt{bin/refset\_taxa\_extra.tsv}.}
+\g{Gram-positive / Gram-negative}{Two bacterial cell-wall types. Gram-positives (e.g.\ Actinomycetota)
+have a thick wall that resists lysis, so their DNA can be under-represented.}{An extraction-bias
+mechanism discussed in the literature review.}
+\g{Cell wall, lysis}{Breaking cells open to release DNA. Algal cell walls (rich in polysaccharides such as
+ulvan and cellulose) are tough and can lyse poorly.}{One explanation for scarce host DNA (R1,
+explanation~2).}
+\g{DNA extraction bias}{Different organisms release and survive extraction at different rates, so the
+extracted DNA no longer reflects the cells in the sample.}{A wet-lab stage the computational pipeline
+cannot correct, only describe.}
+\g{Contaminant (kitome)}{DNA that did not come from the sample: reagent or kit bacteria, human DNA from
+handling, control DNA.}{Human (1.4--5\%) and \textit{E. coli} reads seen; contaminant panel added (R6).}
+\end{gloss}
+
+%--------------------------------------------------------------------------------------------------
+\section{Genomes and genes}
+\begin{gloss}
+\g{Nucleotide, base pair (bp), kb, Mb}{DNA letters A, C, G, T; length units of DNA (1 kb = 1,000 bp,
+1 Mb = $10^6$ bp).}{Read lengths: median $\sim$330 bp, N50 736 bp.}
+\g{GC content}{Share of G and C bases in a sequence. Differs between organisms and affects sequencing and
+basecalling accuracy.}{Pass reads 53.5\% GC, fail 47.5\%; ``rice'' reads 38.7\%. A candidate bias
+covariate.}
+\g{Genome}{All DNA of an organism. Eukaryotes have a \emph{nuclear genome} plus organelle genomes.}{Host
+reads can come from nuclear or organelle DNA (T6).}
+\g{Organelle genome}{Small circular genomes of chloroplasts (plastids) and mitochondria, typically
+15--500 kb.}{Green-algal organelle panel: 841 genomes in \texttt{databases/\allowbreak panels/\allowbreak green\_organelles}.}
+\g{Chloroplast, plastid}{The photosynthetic organelle of algae and plants, with its own genome. Leucoplast:
+a non-pigmented plastid.}{\texttt{ulva\_chloroplast} host reference.}
+\g{Mitochondrion}{The respiratory organelle; has its own small genome.}{Part of the organelle panel.}
+\g{Copy number}{How many copies of a sequence each cell holds. Plastid genomes occur in tens to thousands
+of copies per cell, so plastid read share $\neq$ cell share.}{Why 16 chloroplast reads out of 19,110 is
+suspicious (R1) and why host shares must be split by reference (T6).}
+\g{Plasmid}{Small extra-chromosomal DNA in bacteria.}{A Kraken2 Standard library.}
+\g{rRNA genes: 16S, 18S, ITS}{Ribosomal RNA genes. 16S is the bacterial marker; 18S and the internal
+transcribed spacer (ITS) are eukaryotic markers.}{Barcode genes to identify the host (R1).}
+\g{Barcode gene}{A short gene whose sequence identifies species: \textit{rbcL} (RuBisCO large subunit)
+and \textit{tufA} (elongation factor Tu) for green algae.}{Host identification, action~1.}
+\g{CDS, protein}{Coding sequence: the part of a gene translated into protein.}{Organelle panel proteins
+(44,610) for DIAMOND.}
+\g{Assembly, contig, scaffold}{Reconstructing a genome from reads; contigs are gap-free pieces, scaffolds
+are ordered contigs with gaps. Levels: complete $>$ chromosome $>$ scaffold $>$ contig.}{metaFlye
+plastid contigs for the host (R1); Kraken2 build uses all levels for Chlorophyta.}
+\g{Reference genome}{The assembly NCBI picks to represent a species.}{\texttt{datasets
+--reference} in \texttt{bin/download\_databases.sh}.}
+\g{Homopolymer}{A run of one base (e.g.\ AAAAAA). Nanopores struggle to count its length.}{A known
+nanopore error source (literature review).}
+\g{Low-complexity / repeat sequence}{Simple or repeated sequence that matches many genomes by chance.}{Likely
+cause of false hits to brown and red algae (R3); masked by k2mask/dustmasker before Kraken2 builds.}
+\g{DNA methylation}{Chemical marks on bases (e.g.\ 5mC, 6mA). They change the nanopore current and can
+lower basecalling accuracy for organisms with unusual methylation.}{A basecalling-bias mechanism in the
+literature review.}
+\g{ANI (average nucleotide identity)}{Percentage identity between two genomes; $\sim$95\% ANI is the usual
+species boundary.}{Dereplication rule for \texttt{refset} (R5).}
+\g{Dereplication}{Removing near-identical genomes so no taxon is over-represented.}{\textit{Vibrio} has
+166 genomes vs 3 for \textit{Leucothrix} (R5).}
+\end{gloss}
+
+%--------------------------------------------------------------------------------------------------
+\section{Nanopore sequencing}
+\begin{gloss}
+\g{Oxford Nanopore (ONT), MinION}{Sequencing by passing single DNA strands through protein pores; MinION is
+the small device used here.}{The lab's run.}
+\g{Nanopore, motor protein}{The protein pore in a membrane; the motor protein ratchets the strand through
+it at a controlled speed (translocation, here 450 bases/s).}{\texttt{dna\_r9.4.1\_450bps} models.}
+\g{Ionic current, squiggle}{The current through a pore changes with the bases inside it; the trace over time
+is the raw signal (``squiggle'').}{Input to every basecaller.}
+\g{Raw signal: FAST5, POD5}{File formats storing the raw current. Needed to re-basecall.}{10 FAST5 files
+(MinKNOW pass + fail); raw-signal mock data sets for the basecaller experiment.}
+\g{Flow cell, R9.4.1, R10.4.1}{Cartridge holding the pores. R9.4.1 is the older pore chemistry used here;
+R10.4.1 is newer and more accurate on homopolymers.}{Mock data must match R9.4.1 to be comparable.}
+\g{Channel, mux}{A flow cell's sensing positions and the pore selected in each.}{Columns of
+\texttt{raw\_reads.tsv.gz} in the inventory.}
+\g{Library preparation}{Turning extracted DNA into sequenceable molecules (end repair, adapter
+ligation).}{A wet-lab bias stage.}
+\g{SQK-LSK110 (ligation kit)}{ONT's Ligation Sequencing Kit; adapters are ligated to both DNA ends. No
+fragmentation and no PCR, so it keeps long fragments.}{The lab's kit; its adapter sequence is in
+\texttt{trim.lsk110\_top/bottom}.}
+\g{Rapid (transposase) kit}{Alternative kit that cuts and tags DNA with a transposase in one step; faster but
+with different length and composition effects.}{Kit comparison in the literature review.}
+\g{Adapter}{Short synthetic DNA attached to fragment ends so the motor protein can load. Appears at read
+ends and must be trimmed.}{Every trim node reports remaining LSK110 adapter (\texttt{adapter\_scan.py}).}
+\g{Barcode, demultiplexing}{Sample tags allowing several samples per run, and sorting reads by tag.}{Not
+used in this run (single sample).}
+\g{PCR, amplification bias}{Copying DNA by polymerase chain reaction; it favours some sequences (GC, length)
+over others. Nanopore ligation libraries avoid it.}{Why amplification-free data still show bias.}
+\g{Lambda control DNA (DCS)}{A 3.6 kb fragment of phage lambda DNA that ONT adds to libraries as a
+control strand.}{Possible source of lambda reads; lambda genome in the contaminant panel.}
+\g{phiX174}{A small phage genome used as a sequencing control (mostly on Illumina).}{Contaminant panel.}
+\g{\textit{E. coli} K-12 MG1655}{The standard laboratory \textit{E. coli} strain; a common lab and
+reagent contaminant.}{Contaminant panel; 257 pass reads map to \textit{E. coli}.}
+\g{MinKNOW}{ONT's device software. It runs live basecalling and splits reads into pass/fail.}{Optional
+\texttt{minknow-live} basecalls; the lab's Q9 pass/fail split.}
+\g{Adaptive sampling / Read Until}{Real-time rejection of unwanted molecules by reversing the pore voltage
+after reading the start of a strand. Used for host depletion or enrichment.}{The long-term goal: a bias
+model that can guide selective sequencing (literature review).}
+\g{Host depletion}{Removing host DNA (wet-lab or adaptive sampling) to sequence more microbes, or the
+reverse (enrichment).}{Literature review background.}
+\g{Read depth / sequencing depth}{Number of reads (or bases) sequenced. Composition can change with depth.}{A
+covariate; Aitchison's compositional-invariance test (literature review).}
+\end{gloss}
+
+%--------------------------------------------------------------------------------------------------
+\section{Basecalling and read quality}
+\begin{gloss}
+\g{Basecalling}{Translating the raw current into a DNA sequence with a neural network.}{Factor
+\texttt{basecaller}, \texttt{model}.}
+\g{Guppy, Dorado, Bonito}{ONT basecallers: Guppy (older, the lab used 6.2.1), Dorado (current), Bonito
+(research).}{12 basecall levels.}
+\g{fast / hac / sup}{Model tiers: fast, high accuracy, super accuracy. Same names, different networks in
+each basecaller.}{Analyse \texttt{basecall} as one factor.}
+\g{CTC}{Connectionist temporal classification: a neural-network decoding method used by basecallers to align
+signal to bases.}{Basecaller background (literature review).}
+\g{FASTQ}{Text format holding each read's sequence and per-base quality.}{\texttt{reads.fastq.gz} in every
+node.}
+\g{Phred quality (Q)}{$Q=-10\log_{10}P(\text{error})$. Q10 = 90\% accuracy, Q20 = 99\%.}{Filters at Q 0, 7,
+8, 9, 10.}
+\g{Mean read Q (two definitions)}{\emph{meanerr}: Phred value of the mean per-base error probability (what
+ONT uses). \emph{meanphred}: arithmetic mean of per-base Q values, which overstates quality.}{Factor
+\texttt{qfilter}; \texttt{bin/fyp\_lib.py}.}
+\g{Pass / fail reads}{Reads above / below the quality threshold. Failed reads are kept, because they may be
+enriched for some taxa (e.g.\ host).}{The ``are failed reads enriched for host?'' question.}
+\g{Artefact reads}{Very long (up to 1.18 Mb), very low quality (Q$\sim$3) reads from signal errors.}{Kept
+apart above \texttt{maxlen: 50000}.}
+\g{Read length distribution, N50}{N50: the length such that half of all bases are in reads at least that
+long.}{72\% of pass reads $<$500 bp; length classes in every metric (T3).}
+\g{Trimming}{Removing adapter and low-quality ends from reads.}{Factor \texttt{trim}: porechop,
+porechop\_abi, cutadapt, headcrop.}
+\g{Quality / length filtering}{Dropping reads below a mean Q or length.}{\texttt{minq}, \texttt{minlen},
+\texttt{filtlong}.}
+\end{gloss}
+
+%--------------------------------------------------------------------------------------------------
+\section{Alignment and host mapping}
+\begin{gloss}
+\g{Read alignment / mapping}{Finding where a read matches a reference sequence.}{Stage
+\texttt{host\_map}; aligners minimap2, winnowmap, ngmlr, lra, hostile.}
+\g{Reference (sequence / database)}{Known sequences reads are compared with.}{\texttt{host\_ref},
+\texttt{refdb}.}
+\g{MAPQ}{Mapping quality: Phred-scaled confidence that the read's position is correct. 0 = could map
+equally well elsewhere.}{Host share reported at MAPQ 0, 20, 60.}
+\g{SAM/BAM, PAF}{Alignment file formats.}{\texttt{passed.bam}, minimap2 \texttt{.paf}.}
+\g{Best hit}{The single best alignment of a read.}{minimap2 check against \texttt{refset}.}
+\g{Host removal tool}{A tool that removes host reads before analysis (e.g.\ hostile, built around a human
+index).}{Treated as a ``standard host removal'' level (T6).}
+\g{Reference distance}{How different the true organism is from the closest reference. Large distance means
+reads fail to map or classify.}{Main explanation for 82\% unclassified reads; leave-one-genus-out test
+(D2).}
+\end{gloss}
+
+%--------------------------------------------------------------------------------------------------
+\section{Taxonomy and classification}
+\begin{gloss}
+\g{Taxonomy, taxid}{The tree of life as a hierarchy (domain $\to$ \ldots{} $\to$ species); taxid is a
+taxon's number in NCBI Taxonomy.}{\texttt{databases/taxonomy} (taxdump); every summary rolls up the
+same tree.}
+\g{Taxonomic classification}{Assigning each read to a taxon.}{Stage \texttt{classify}, 12 classifiers.}
+\g{Abundance profiler}{Estimates how much of each taxon is present instead of labelling each read (sylph,
+kmcp, ganon in profile mode).}{Different units from read classifiers (T4).}
+\g{k-mer, minimizer}{A k-mer is a substring of length $k$; a minimizer is a representative k-mer used to
+shrink indexes. Kraken2 matches read k-mers to taxa.}{Seven of the classifiers are k-mer based (T1).}
+\g{FM-index}{A compressed full-text index used by Centrifuge and Centrifuger.}{Method class in T1.}
+\g{Translated / protein search}{Comparing reads translated to amino acids with proteins; tolerates more
+divergence (blastx, DIAMOND, kaiju, MMseqs2).}{Protein classifiers; DIAMOND on the organelle proteins.}
+\g{LCA (lowest common ancestor)}{When a read matches several taxa, it is assigned to their lowest shared
+ancestor.}{Kraken2, DIAMOND-LCA, MEGAN; minimap2 + LCA suggested (T2).}
+\g{Confidence threshold}{Kraken2's minimum share of a read's k-mers that must support a call.}{Factor
+\texttt{confidence}: 0, 0.1, 0.5.}
+\g{Unclassified reads}{Reads no reference matches.}{82\% against \texttt{refset}.}
+\g{Bracken}{Re-estimates species/genus abundance from Kraken2 output, using read length.}{Missing from the
+grid; use \texttt{-r 300} (T2).}
+\g{Reference database (refdb)}{The sequence collection a tool compares reads with. Its content shapes the
+result more than the tool does.}{Factor \texttt{refdb}: \texttt{refset}, \texttt{refset\_nohost},
+Standard, PlusPFP, \texttt{core\_nt}.}
+\g{Closed vs open-world reference}{Closed: only expected taxa (finds only what was expected). Open-world:
+broad databases such as nt.}{\texttt{refset} is closed; \texttt{core\_nt} is open-world (R2, R7).}
+\g{Kraken2 Standard, PlusPFP}{Prebuilt Kraken2 databases: RefSeq archaea, bacteria, viruses, plasmids,
+human, UniVec\_Core; PlusPFP adds protozoa, fungi and plants. ``Capped'' versions are shrunk to 8 or 16 GB
+by dropping k-mers.}{\texttt{standard\_8gb}, \texttt{standard\_16gb}, \texttt{pluspfp\_16gb};
+uncapped \texttt{standard\_greenalgae} being built (R4).}
+\g{False-positive sink}{A taxon that collects misassigned reads because it is the nearest available match
+(human, rice, brown algae here).}{R3, R4.}
+\g{Decoy}{Genomes kept in a database only to catch and count false positives, never counted as host.}{Brown
+and red algae (R3).}
+\g{BLAST: megablast, dc-megablast, blastn, blastx}{Sequence search tools; megablast is fastest and needs
+near-identical matches, dc-megablast and blastn tolerate more divergence; blastx searches proteins with
+translated reads.}{Factor \texttt{blast\_tool}.}
+\g{E-value}{Expected number of hits this good by chance; lower is more significant.}{\texttt{evalue: 1e-5}.}
+\g{nt, core\_nt}{NCBI's nucleotide BLAST database; core\_nt is a smaller version that leaves out most
+eukaryotic nuclear chromosome sequence.}{The lab protocol used nt; may be host-blind (R7).}
+\g{RefSeq / GenBank; GCF\_ / GCA\_}{NCBI's curated vs submitted sequence records; assembly accession
+prefixes.}{\texttt{refset} uses NCBI reference genomes; organelle panel uses GenBank.}
+\g{GTDB}{Genome Taxonomy Database: a genome-based bacterial taxonomy with species-representative
+genomes.}{Alternative source for bacteria (R2).}
+\g{UniVec}{NCBI database of vector, adapter and primer sequences.}{Contaminant panel; Kraken2
+\texttt{UniVec\_Core}.}
+\end{gloss}
+
+%--------------------------------------------------------------------------------------------------
+\section{Composition bias and compositional statistics}
+\begin{gloss}
+\g{Composition bias}{The difference between the observed composition (reads) and the true composition of the
+sample.}{The project's subject.}
+\g{Relative efficiency}{How strongly a workflow step favours one taxon over another (e.g.\ extraction yield,
+mappability).}{Each pipeline stage as an efficiency term.}
+\g{Multiplicative bias model (McLaren et al.)}{Each step multiplies every taxon's abundance by a
+taxon-specific efficiency; observed = true $\times$ efficiencies, renormalised. Bias then adds up across
+steps on the log-ratio scale.}{Theory behind treating stages separately.}
+\g{Compositional data}{Proportions of a whole (they sum to 1), so they live on a simplex and only ratios
+carry information.}{Read shares from every node.}
+\g{Closure, simplex}{Rescaling parts to sum to 1; the space of such vectors. Closure causes spurious
+correlations between parts (the ``constant-sum problem'').}{Why raw shares should not be compared
+directly.}
+\g{Aitchison geometry}{Aitchison's (1982) framework for compositions: work with log-ratios.}{Statistical basis
+in the literature review.}
+\g{Log-ratio: alr, clr}{Additive log-ratio $\log(x_i/x_D)$; centred log-ratio
+$\mathrm{clr}(x)_i=\log\bigl(x_i/g(x)\bigr)$ with $g$ the geometric mean.}{Host:microbe log-ratio;
+bias $b_i=\mathrm{clr}(o)_i-\mathrm{clr}(c)_i$ (D2).}
+\g{Perturbation}{Multiplying a composition part by part by a vector and renormalising; the formal version of a
+multiplicative bias.}{Each stage is a perturbation.}
+\g{Constant-bias test ($\beta=1$)}{Regress observed log-ratio on true log-ratio over several known mixtures.
+Slope $\beta=1$ means a constant multiplicative bias that can be corrected.}{Needs simulated mixtures at
+several ratios (D2).}
+\g{Logistic-normal vs Dirichlet}{Two models for compositions; Aitchison showed the logistic-normal (normal on
+log-ratios) fits data the Dirichlet cannot.}{Literature review modelling section.}
+\g{Zeros, pseudocount, zero replacement}{Log-ratios fail at zero counts. A pseudocount adds a constant (+0.5);
+multiplicative replacement is an alternative.}{\texttt{log((host+0.5)/(microbe+0.5))}; sensitivity
+analysis (D7).}
+\g{Compositional invariance}{Composition does not depend on the total (read depth). Tested by regressing
+log-ratios on log depth.}{Depth as a covariate (literature review).}
+\g{Read share vs genome-size-corrected abundance}{Large genomes give more reads per cell; dividing by genome
+size approximates cell counts.}{Units differ between tools (T4).}
+\end{gloss}
+
+%--------------------------------------------------------------------------------------------------
+\section{Experiment design and ground truth}
+\begin{gloss}
+\g{Factor, level}{A pipeline choice and its options.}{Every folder key in \texttt{outputs/}.}
+\g{Baseline}{The reference setting all others are compared with: the lab's pipeline (Guppy 6.2.1 HAC,
+Porechop, Q9, BLAST).}{\texttt{design.baseline}.}
+\g{OFAT}{One factor at a time: change one factor from the baseline. Cheap, blind to interactions.}{Default
+\texttt{design.mode}.}
+\g{Full factorial, interaction}{Every combination of levels; an interaction is when one factor's effect
+depends on another's (e.g.\ database $\times$ tool).}{\texttt{--mode full}; D3.}
+\g{Confounding, balanced design}{Two factors that always change together cannot be separated; a balanced design
+crosses them evenly.}{Generic databases exist only for Kraken2 (D3).}
+\g{Replicate}{An independent repeat (sample, library or run). Needed for real error estimates.}{None here:
+one sample, one run (D2, D4).}
+\g{Ground truth}{The known true composition, without which bias cannot be measured, only
+disagreement.}{D2.}
+\g{Mock community}{A sample of known composition. \emph{DNA standard}: known DNA mix (isolates
+sequencing bias). \emph{Cell standard}: known cell mix (adds extraction bias). \emph{Even} vs \emph{log}
+distributions.}{ZymoBIOMICS standards; Zymo run PRJEB32674 (mock-community guide).}
+\g{Spike-in}{A known organism or DNA added to a sample in known amount as an internal standard.}{Absent from
+the seaweed run.}
+\g{In-silico simulation}{Generating reads from known genomes at known ratios (NanoSim, trained on this
+run).}{\texttt{env-sim}; D2.}
+\g{Hold-out (leave-one-genus-out)}{Removing a genome from the database to measure the effect of reference
+distance.}{D2.}
+\g{Bootstrap}{Resampling reads with replacement to get confidence intervals.}{Planned in
+\texttt{bin/effects.py}, not implemented (D4).}
+\g{Paired / stratified subsample}{Following the same reads through every setting (paired), drawn evenly
+across length classes (stratified).}{D6.}
+\g{Forking paths, pre-specified contrasts}{With many analysis choices, something looks significant by chance;
+stating primary comparisons in advance prevents this.}{D5.}
+\g{OLS, logit}{Ordinary least squares regression; logit $=\log\bigl(p/(1-p)\bigr)$ for shares.}{\texttt{bin/effects.py
+--logit}.}
+\end{gloss}
+
+%--------------------------------------------------------------------------------------------------
+\section{Public data archives}
+\begin{gloss}
+\g{INSDC}{NCBI (USA), ENA/EBI (Europe) and DDBJ (Japan) share one sequence archive.}{\texttt{docs/ncbi\_ebi\_data\_guide}.}
+\g{SRA / ENA run, experiment}{A run is one sequencing run with data files (SRR/ERR); an experiment is the
+library.}{Mock and raw-signal data sets.}
+\g{BioProject, BioSample}{Records describing a study and a biological sample (PRJ\ldots, SAM\ldots).}{e.g.\
+PRJEB32674.}
+\g{NCBI Datasets, EDirect}{Command-line tools to download genomes (\texttt{datasets}) and query Entrez
+(\texttt{esearch}, \texttt{efetch}).}{\texttt{bin/download\_databases.sh}.}
+\end{gloss}
+
+\end{document}

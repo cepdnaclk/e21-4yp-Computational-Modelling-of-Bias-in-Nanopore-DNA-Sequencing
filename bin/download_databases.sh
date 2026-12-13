@@ -12,12 +12,21 @@
 #   standard_16gb  Kraken2 Standard capped at 16 GB
 #   pluspfp_16gb   Kraken2 PlusPFP capped at 16 GB (Standard + protozoa, fungi, plants incl. green algae)
 #   core_nt        NCBI core_nt BLAST database (the lab protocol's "nucleotide database"; 263 GB, not in "all")
+#   standard_greenalgae  Kraken2 Standard UNCAPPED + green-algal genomes and organelles (built here; not in "all")
 # plus host_ref ulva_refset: all Ulva genomes of the reference set as one host reference for host_map.
+# Panels (docs/phase1_tool_refdb_gaps.pdf), in $FYP_DB/panels/ (not in "all"):
+#   organelles     every Chlorophyta plastid + mitochondrial genome in GenBank, with CDS proteins (R1)
+#   contaminants   human GRCh38, phiX174, lambda, E. coli K-12 MG1655, UniVec (R6)
+#   extra_bacteria NCBI reference genomes for bin/refset_taxa_extra.tsv -> $FYP_DB/refset_genomes_extra (R2)
+#   gaps           organelles + contaminants + extra_bacteria + standard_greenalgae, in that order
 #
-# Usage: bin/download_databases.sh <refset|refset_nohost|host_ref|kraken2|core_nt|all> [taxa.tsv]
+# Usage: bin/download_databases.sh <refset|refset_nohost|host_ref|kraken2|core_nt|all|organelles|contaminants|extra_bacteria|standard_greenalgae|gaps> [taxa.tsv]
 #   Every step skips what is finished; rerun to resume. Each database gets SOURCE.txt.
 #   To run it detached (keeps going after the SSH session closes):
 #     setsid nohup bin/download_databases.sh all > ~/dna_data/FYP/databases/download.log 2>&1 < /dev/null &
+#   Automatic restarts: if a run fails (network outage, NCBI errors), the script waits RESTART_WAIT seconds
+#   (default 600) and runs the target again, which resumes, up to RESTARTS times (default 20; 0 = off).
+#   One copy per target at a time: a second copy of the same target exits at once (lock $FYP_DB/.lock.<target>).
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DB="${FYP_DB:-$HOME/dna_data/FYP/databases}"
@@ -28,6 +37,23 @@ export TMPDIR="${TMPDIR:-$HOME/tmp}"
 THREADS="${THREADS:-16}"
 mkdir -p "$R" "$TMPDIR"
 log() { printf '[%(%F %H:%M:%S)T] %s\n' -1 "$*"; }
+
+TARGETS='refset|refset_nohost|host_ref|kraken2|core_nt|all|organelles|contaminants|extra_bacteria|standard_greenalgae|gaps'
+if [[ ! "${1:-}" =~ ^($TARGETS)$ ]]; then sed -n '2,29p' "$0"; exit 2; fi   # usage error: never retried
+
+# Outer run: hold the per-target lock and restart the real run (FYP_INNER=1) until it succeeds.
+if [[ -z "${FYP_INNER:-}" ]]; then
+  exec 9> "$DB/.lock.$1"
+  flock -n 9 || { log "another download_databases.sh $1 is already running (lock $DB/.lock.$1); exiting"; exit 3; }
+  max="${RESTARTS:-20}" wait_s="${RESTART_WAIT:-600}" n=0
+  while true; do
+    if FYP_INNER=1 "$0" "$@" 9>&-; then exit 0; else rc=$?; fi
+    if (( n >= max )); then log "$1 failed (exit $rc) after $n restarts; giving up"; exit "$rc"; fi
+    n=$((n + 1))
+    log "$1 failed (exit $rc); restart $n/$max in ${wait_s} s"
+    sleep "$wait_s"
+  done
+fi
 K2=https://genome-idx.s3.amazonaws.com/kraken
 
 kraken2_db() {   # kraken2_db LEVEL FILE   (resumable download, then extract)
@@ -52,8 +78,8 @@ core_nt() {
   echo "NCBI core_nt + taxdb via update_blastdb.pl, $(date -u +%F)" > SOURCE.txt
 }
 
-fetch_refset() {   # NCBI reference genomes + proteins for every taxon in the list
-  local taxa="${1:-$REPO/bin/refset_taxa.tsv}" S="$DB/refset_genomes"
+fetch_refset() {   # fetch_refset [TAXA.tsv] [OUTDIR]: NCBI reference genomes + proteins for every taxon in the list
+  local taxa="${1:-$REPO/bin/refset_taxa.tsv}" S="${2:-$DB/refset_genomes}"
   [[ -s "$S/refset.tsv" ]] && { log "refset genomes exist ($(wc -l < "$S/refset.tsv"))"; return; }
   mkdir -p "$S/genomes" "$S/proteins" "$S/zips"
   : > "$S/refset.tsv.part"
@@ -123,11 +149,90 @@ host_ref() {
   log "host_ref ulva_refset: $(grep -c '>' "$out/ulva_refset.fa") sequences"
 }
 
+E="$A"   # NCBI EDirect (esearch, efetch, xtract) lives in env-analysis
+retry() { local i; for i in 1 2 3 4 5; do "$@" && return 0; log "  $1 failed (try $i/5); retrying in 60 s"; sleep 60; done; return 1; }
+nrec() { grep -c '^>' "$1" || true; }
+
+organelles() {   # every Chlorophyta (3041) plastid + mitochondrial genome in GenBank (RefSeq copies are duplicates)
+  local out="$DB/panels/green_organelles"
+  [[ -s "$out/green_organelles.fa" ]] && { log "green_organelles exists"; return; }
+  mkdir -p "$out" && cd "$out"
+  local q='txid3041[Organism:exp] AND (chloroplast[filter] OR plastid[filter] OR mitochondrion[filter]) AND 10000:3000000[SLEN] AND ("complete genome"[Title] OR "complete sequence"[Title]) NOT refseq[filter]'
+  echo "$q" > query.txt
+  _org_tsv() { "$E/esearch" -db nuccore -query "$q" | "$E/efetch" -format docsum | \
+    "$E/xtract" -pattern DocumentSummary -element AccessionVersion TaxId Genome Slen Organism Title > table.part && [[ -s table.part ]]; }
+  _org_fa()  { cut -f1 table.part | "$E/efetch" -db nuccore -format fasta > fa.part && [[ "$(nrec fa.part)" -eq "$(wc -l < table.part)" ]]; }
+  _org_faa() { cut -f1 table.part | "$E/efetch" -db nuccore -format fasta_cds_aa > faa.part && [[ -s faa.part ]]; }
+  log "green_organelles: listing"; retry _org_tsv
+  log "green_organelles: $(wc -l < table.part) records; nucleotide";  retry _org_fa
+  log "green_organelles: CDS proteins";  retry _org_faa
+  # kraken2-ready copy: >ACC|kraken:taxid|TAXID ...
+  awk -F'\t' 'NR==FNR {t[$1]=$2; next} /^>/ {split($0,w," "); a=substr(w[1],2); print ">" a "|kraken:taxid|" t[a] substr($0, length(w[1])+1); next} {print}' \
+    table.part fa.part > green_organelles.kraken.fa
+  mv faa.part green_organelles_proteins.faa; mv table.part green_organelles.tsv; mv fa.part green_organelles.fa
+  { echo "NCBI nuccore via EDirect, $(date -u +%F); columns of green_organelles.tsv: accession taxid genome length organism title"
+    echo "query: $q"; md5sum green_organelles.fa green_organelles_proteins.faa; } > SOURCE.txt
+  log "green_organelles: $(nrec green_organelles.fa) genomes, $(nrec green_organelles_proteins.faa) proteins"
+}
+
+contaminants() {   # human, phiX, lambda, E. coli K-12, UniVec; table: accession/file <tab> taxid <tab> name
+  local out="$DB/panels/contaminants" ftp=https://ftp.ncbi.nlm.nih.gov
+  [[ -s "$out/contaminants.fa" ]] && { log "contaminants exists"; return; }
+  mkdir -p "$out" && cd "$out"
+  local hg=GCA_000001405.15_GRCh38_no_alt_analysis_set.fna.gz
+  log "contaminants: GRCh38 (no-alt analysis set)"
+  curl -fL --retry 10 --retry-delay 30 -C - -o "$hg" "$ftp/genomes/all/GCA/000/001/405/GCA_000001405.15_GRCh38/seqs_for_alignment_pipelines.ucsc_ids/$hg"
+  gzip -t "$hg"
+  log "contaminants: UniVec"
+  curl -fL --retry 10 --retry-delay 30 -o UniVec.fa "$ftp/pub/UniVec/UniVec"
+  _small() { "$E/efetch" -db nuccore -id NC_001422.1,NC_001416.1,NC_000913.3 -format fasta > small.fa && [[ "$(nrec small.fa)" -eq 3 ]]; }
+  log "contaminants: phiX174, lambda, E. coli K-12 MG1655"; retry _small
+  printf '%s\t%s\t%s\n' "$hg" 9606 "Homo sapiens GRCh38" NC_001422.1 10847 "phiX174" \
+    NC_001416.1 10710 "Escherichia phage lambda" NC_000913.3 511145 "Escherichia coli K-12 MG1655" \
+    UniVec.fa 32630 "UniVec vector/adapter/primer sequences" > contaminants.tsv
+  { zcat "$hg"; cat small.fa UniVec.fa; } > contaminants.fa.part && mv contaminants.fa.part contaminants.fa
+  { echo "Contaminant panel, $(date -u +%F): $ftp GRCh38 no-alt, $ftp/pub/UniVec/UniVec, nuccore NC_001422.1 NC_001416.1 NC_000913.3"
+    md5sum "$hg" UniVec.fa small.fa; } > SOURCE.txt
+  log "contaminants: $(nrec contaminants.fa) sequences"
+}
+
+extra_bacteria() { fetch_refset "${1:-$REPO/bin/refset_taxa_extra.tsv}" "$DB/refset_genomes_extra"; }
+
+standard_greenalgae() {   # Kraken2 Standard, no size cap, + Chlorophyta genomes (all GenBank/RefSeq levels) + organelles
+  local d="$R/standard_greenalgae/kraken2" K="$BASE/envs/env-classify/bin/k2" lib
+  [[ -s "$d/hash.k2d" ]] && { log "standard_greenalgae/kraken2 exists"; return; }
+  organelles
+  mkdir -p "$d"
+  export PATH="$BASE/envs/env-classify/bin:$PATH"
+  [[ -s "$d/taxonomy/nodes.dmp" ]] || { log "standard_greenalgae: taxonomy"; retry "$K" download-taxonomy --db "$d"; }
+  for lib in archaea bacteria viral plasmid human UniVec_Core; do
+    [[ -e "$d/.done_$lib" ]] && continue
+    log "standard_greenalgae: library $lib"
+    retry "$K" download-library --db "$d" --library "$lib" --threads 16 --resume && touch "$d/.done_$lib"
+  done
+  if [[ ! -e "$d/.done_chlorophyta" ]]; then
+    log "standard_greenalgae: Chlorophyta (taxid 3041) genomes, RefSeq + GenBank, all assembly levels"
+    retry "$K" download-library --db "$d" --taxid 3041 --assembly-source all \
+      --assembly-levels chromosome complete_genome scaffold contig --threads 16 --resume && touch "$d/.done_chlorophyta"
+  fi
+  if [[ ! -e "$d/.done_organelles" ]]; then
+    log "standard_greenalgae: green-algal organelles"
+    "$K" add-to-library --db "$d" --files "$DB/panels/green_organelles/green_organelles.kraken.fa" --threads 16 && touch "$d/.done_organelles"
+  fi
+  log "standard_greenalgae: build (no --max-db-size)"
+  "$K" build --db "$d" --threads 48
+  echo "Kraken2 Standard (archaea bacteria viral plasmid human UniVec_Core) + Chlorophyta (3041, refseq+genbank, all levels) + panels/green_organelles, uncapped, built $(date -u +%F) with k2 $("$BASE/envs/env-classify/bin/kraken2" --version | head -1)" > "$d/SOURCE.txt"
+  log "standard_greenalgae: done ($(du -sh "$d/hash.k2d" | cut -f1))"
+}
+
 case "${1:-}" in
   refset|refset_nohost|host_ref) "$1" "${2:-}" ;;
   kraken2) kraken2 ;;
   core_nt) core_nt ;;
+  organelles|contaminants|standard_greenalgae) "$1" ;;
+  extra_bacteria) extra_bacteria "${2:-}" ;;
+  gaps) organelles; contaminants; extra_bacteria "${2:-}"; standard_greenalgae ;;
   all) kraken2; fetch_refset "${2:-}"; host_ref "${2:-}"; refset "${2:-}"; refset_nohost "${2:-}" ;;
-  *) sed -n '2,22p' "$0"; exit 1 ;;
+  *) sed -n '2,29p' "$0"; exit 2 ;;
 esac
 log "finished: $1"

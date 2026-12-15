@@ -14,6 +14,7 @@ params.outdir = null
 params.fast5 = []
 params.threads = 16
 params.gpu_device = 'cuda:all'
+params.krakenuniq_preload = '16G'   // KrakenUniq loads its database in chunks of this size (limits RAM)
 params.bonito_batchsize = 64   // Bonito's default batch runs out of memory on a 15 GB A16
 params.conda_base = "${System.getenv('HOME')}/anaconda3"
 params.taxonomy = ''
@@ -458,7 +459,7 @@ def classifyCmd(clf, db, conf, t, s, tax) {
     if (clf == 'kraken2') {
         body = "kraken2 --db ${db} --threads ${t} --confidence ${conf ?: 0} --gzip-compressed --report ${s}.kreport --output ${s}.out ${s}.fastq.gz"
     } else if (clf == 'krakenuniq') {
-        body = "krakenuniq --db ${db} --threads ${t} --gzip-compressed --report-file ${s}.native_report --output ${s}.out ${s}.fastq.gz && " +
+        body = "krakenuniq --db ${db} --threads ${t} --preload-size ${params.krakenuniq_preload} --gzip-compressed --report-file ${s}.native_report --output ${s}.out ${s}.fastq.gz && " +
                "awk -F'\\t' '\$1 == \"C\" {print \$2 \"\\t\" \$3}' ${s}.out > ${s}.assign && ${kr} --assign ${s}.assign"
     } else if (clf == 'centrifuge') {
         body = "centrifuge -x ${db}/index -U ${s}.fastq.gz -p ${t} -S ${s}.out --report-file ${s}.native_report && " +

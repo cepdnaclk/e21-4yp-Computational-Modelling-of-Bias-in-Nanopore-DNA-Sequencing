@@ -222,6 +222,7 @@ fungi() { fetch_refset "${1:-$REPO/bin/refset_taxa_fungi.tsv}" "$DB/refset_genom
 # refset_v2 genome set: every taxon now listed in refset_taxa.tsv, refset_taxa_extra.tsv and refset_taxa_fungi.tsv,
 # taken from the three download folders by symlink. A taxon commented out of a list (e.g. Streptomyces, dropped
 # 2026-12-14) is left out even though its genomes are still on disk: membership comes from each taxon's zip.
+# A taxon listed in refset_v2_keep.tsv keeps only the accessions given there (Fusarium, to limit RAM).
 refset_v2_genomes() {
   local out="$DB/refset_v2_genomes" pair list src group taxon z
   [[ -s "$out/refset.tsv" ]] && { log "refset_v2 genome set exists ($(wc -l < "$out/refset.tsv"))"; return; }
@@ -239,6 +240,8 @@ refset_v2_genomes() {
       elif [[ -e "$z/.rehydrated" ]]; then cut -f3 "$z/ncbi_dataset/fetch.txt" | sed 's|^|ncbi_dataset/|'
       else log "refset_v2: missing $z.zip or $z/.rehydrated"; exit 1; fi | \
         sed -n 's|^ncbi_dataset/data/\(GC[AF]_[0-9]*\.[0-9]*\)/.*|\1|p' | sort -u | \
+        awk -F'\t' -v t="$taxon" 'NR == FNR { if ($1 == t) { lim = 1; ok[$2] = 1 } next } !lim || ($1 in ok)' \
+          "$REPO/bin/refset_v2_keep.tsv" - | \
         awk -v s="$src" -v t="$taxon" '{print $1 "\t" s "\t" t}' >> "$out/accessions.part"
     done < "$list"
   done

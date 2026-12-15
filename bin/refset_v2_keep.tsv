@@ -1,0 +1,27 @@
+# Genome subset for large taxa in refset_v2 (taxon, accession, organism, assembly level). Written 2026-12-15.
+# A taxon listed here keeps ONLY these accessions; taxa not listed keep every downloaded genome.
+# Rule for Fusarium: assemblies at Complete Genome or Chromosome level (23 of 218). The 218 NCBI reference genomes
+# are already about one per species, so a per-species limit would not shrink them. Same set for every classifier.
+Fusarium	GCA_016952355.1	Fusarium culmorum	Complete Genome
+Fusarium	GCA_023101225.1	Fusarium solani-melongenae	Complete Genome
+Fusarium	GCA_024047395.1	Fusarium circinatum	Chromosome
+Fusarium	GCA_025258505.1	Fusarium asiaticum	Complete Genome
+Fusarium	GCA_025948275.1	Fusarium avenaceum	Complete Genome
+Fusarium	GCA_032355295.1	Fusarium meridionale	Complete Genome
+Fusarium	GCA_034753255.1	Fusarium kyushuense	Chromosome
+Fusarium	GCA_037179535.1	Fusarium vorosii	Complete Genome
+Fusarium	GCA_038181435.1	Fusarium acuminatum	Complete Genome
+Fusarium	GCA_040822225.1	Fusarium phialophorum	Complete Genome
+Fusarium	GCA_050859235.1	Fusarium tricinctum	Complete Genome
+Fusarium	GCA_054553065.1	Fusarium cerealis	Chromosome
+Fusarium	GCA_054821325.1	Fusarium luffae	Chromosome
+Fusarium	GCF_000149555.1	Fusarium verticillioides 7600	Chromosome
+Fusarium	GCF_000240135.3	Fusarium graminearum PH-1	Chromosome
+Fusarium	GCF_000303195.2	Fusarium pseudograminearum CS3096	Chromosome
+Fusarium	GCF_013085055.1	Fusarium oxysporum Fo47	Complete Genome
+Fusarium	GCF_019609905.1	Fusarium poae	Chromosome
+Fusarium	GCF_019915245.1	Fusarium musae	Chromosome
+Fusarium	GCF_025433545.1	Fusarium keratoplasticum	Chromosome
+Fusarium	GCF_026873545.1	Fusarium falciforme	Complete Genome
+Fusarium	GCF_050947815.1	Fusarium sambucinum	Complete Genome
+Fusarium	GCF_900079805.1	Fusarium fujikuroi IMI 58289	Chromosome

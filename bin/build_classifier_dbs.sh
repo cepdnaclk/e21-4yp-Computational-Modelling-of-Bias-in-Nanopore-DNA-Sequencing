@@ -74,12 +74,19 @@ build() {
     krakenuniq)
       mkdir -p "$d/taxonomy" "$d/library"; cp "$TAX"/{nodes,names}.dmp "$d/taxonomy/"
       cp "$P/refs.fa" "$d/library/refs.fna"; cp "$P/seqid2taxid.tsv" "$d/library/refs.map"
-      krakenuniq-build --db "$d" --threads "$THREADS" --kmer-len 31 --jellyfish-bin "$BASE/envs/env-taxa/bin/jellyfish" > "$d/build.log" 2>&1 ;;
+      # Low RAM: a fixed jellyfish hash (4e9 -> ~25 GB; overflow goes to disk and is merged) and --work-on-disk.
+      # The last build step only writes a summary of the library but loads the whole database into RAM;
+      # a placeholder report makes krakenuniq-build skip it. The database itself is the same.
+      echo placeholder > "$d/database.report.tsv"
+      krakenuniq-build --db "$d" --threads "$THREADS" --kmer-len 31 --jellyfish-bin "$BASE/envs/env-taxa/bin/jellyfish" \
+        --jellyfish-hash-size "${KRAKENUNIQ_HASH:-4000000000}" --work-on-disk > "$d/build.log" 2>&1 || return 1
+      rm -f "$d/database.report.tsv" "$d/database.jdb" "$d/database0.kdb" ;;   # intermediates, not used to classify
     centrifuge)
-      centrifuge-build -p "$THREADS" --conversion-table "$P/seqid2taxid.tsv" --taxonomy-tree "$TAX/nodes.dmp" \
+      # fixed --bmax (smaller suffix-array blocks) bounds RAM; the index does not depend on it
+      centrifuge-build -p "$THREADS" --noauto --bmax "${CENTRIFUGE_BMAX:-200000000}" --dcv 1024 --conversion-table "$P/seqid2taxid.tsv" --taxonomy-tree "$TAX/nodes.dmp" \
         --name-table "$TAX/names.dmp" "$P/refs.fa" "$d/index" > "$d/build.log" 2>&1 ;;
     centrifuger)
-      centrifuger-build -t "$THREADS" -r "$P/refs.fa" --conversion-table "$P/seqid2taxid.tsv" \
+      centrifuger-build -t "$THREADS" --build-mem "${CENTRIFUGER_MEM:-120G}" -r "$P/refs.fa" --conversion-table "$P/seqid2taxid.tsv" \
         --taxonomy-tree "$TAX/nodes.dmp" --name-table "$TAX/names.dmp" -o "$d/index" > "$d/build.log" 2>&1 ;;
     kaiju)
       [[ -s "$P/prot_kaiju.faa" ]] || { log "kaiju skipped: no proteins"; return; }

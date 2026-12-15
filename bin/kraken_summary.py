@@ -8,6 +8,11 @@ unclassified because the database lacks the host, that shows up here as a
 low Viridiplantae share and a high unclassified share.
 
 Usage: kraken_summary.py --report passed=passed.kreport --report failed=failed.kreport
+                         [--extra bracken_G_:passed=passed.bracken_G.kreport ...]
+
+--extra PREFIX:read_set=path adds the clade shares of another Kraken-style report (e.g. Bracken's
+re-estimated report, bracken -w) as metrics named PREFIX<metric>. A Bracken report has no
+unclassified line, so its shares are of the reads Bracken assigned at that level, not of all reads.
 """
 import argparse
 import math
@@ -45,6 +50,7 @@ def main():
     ap.add_argument("--results", default="results.tsv")
     ap.add_argument("--top", default="top_taxa.tsv")
     ap.add_argument("--top-n", type=int, default=20)
+    ap.add_argument("--extra", action="append", default=[], help="prefix:read_set=path.kreport (no top taxa)")
     a = ap.parse_args()
 
     rows = []
@@ -64,6 +70,17 @@ def main():
                 best = sorted((t for t in taxa if t[0] == rank), key=lambda t: -t[3])[: a.top_n]
                 for r, taxid, name, reads in best:
                     top.write(f"{read_set}\t{r}\t{taxid}\t{name}\t{reads}\t{reads / total if total else 0:.5f}\n")
+    for spec in a.extra:
+        prefix, rest = spec.split(":", 1)
+        read_set, path = rest.split("=", 1)
+        clade, uncl, total, _ = parse_report(path)
+        rows.append((read_set, f"{prefix}n_reads", total))
+        clade.setdefault("9606", clade.get("9605", 0))   # genus-level report: human sits at genus Homo
+        for label, taxid in CLADES.items():
+            rows.append((read_set, f"{prefix}frac_{label}", round(clade.get(taxid, 0) / total, 5) if total else ""))
+        host, microbe = clade.get("33090", 0), clade.get("2", 0) + clade.get("2157", 0)
+        rows.append((read_set, f"{prefix}log_ratio_viridiplantae_prokaryote",
+                     round(math.log((host + 0.5) / (microbe + 0.5)), 5)))
     write_results(a.results, rows)
 
 

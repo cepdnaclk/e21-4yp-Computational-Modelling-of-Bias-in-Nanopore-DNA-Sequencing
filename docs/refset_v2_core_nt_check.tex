@@ -1,0 +1,310 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{booktabs,longtable,tabularx,array}
+\usepackage{xcolor,listings,enumitem,titlesec,fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tcolorbox}
+\definecolor{acc}{HTML}{1F5F8B}
+\definecolor{codebg}{HTML}{F4F6F8}
+\definecolor{good}{HTML}{E5F4E4}
+\definecolor{warn}{HTML}{F9EEDA}
+\definecolor{bad}{HTML}{F8E1E1}
+\titleformat{\section}{\large\bfseries\color{acc}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\setlength{\parskip}{0.45em}\setlength{\parindent}{0pt}\setlength{\emergencystretch}{3em}
+\setlist{itemsep=0.15em,topsep=0.25em}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},frame=single,rulecolor=\color{codebg},
+  breaklines=true,breakatwhitespace=false,columns=fullflexible,keepspaces=true,showstringspaces=false,
+  xleftmargin=0.3em,xrightmargin=0.3em,aboveskip=0.5em,belowskip=0.6em,upquote=true,
+  literate={-}{{\char45}}1}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}\renewcommand{\arraystretch}{1.2}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize refset\_v2: core\_nt check and rebuild}\fancyfoot[R]{\footnotesize\thepage}
+\newtcolorbox{keypoint}{colback=good,colframe=good,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{caution}{colback=warn,colframe=warn,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{problem}{colback=bad,colframe=bad,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+\begin{document}
+
+{\LARGE\bfseries\color{acc} Freezing the data-driven reference set (\texttt{refset\_v2})}\\[0.3em]
+{\large Checking the Kraken2-derived genus list against core\_nt, and rebuilding every classifier database}\\[0.2em]
+{\small e21-4yp Computational Modelling of Bias in Nanopore DNA Sequencing \textbullet{} 14 December 2026}
+
+\vspace{0.6em}
+\begin{keypoint}
+\textbf{Summary.}
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{The extra bacterial list holds up.} 5,000 length-stratified lab reads were BLASTed against NCBI
+  core\_nt and compared with Kraken2 on the \emph{same} reads. All six dominant genera (\textit{Cobetia,
+  Okibacterium, Salinicola, Paracoccus, Halopseudomonas, Citromicrobium}) are confirmed, and where both
+  methods give a read a genus they agree on 92\% of reads (845 of 916).
+\item \textbf{Two genera were dropped}: \textit{Streptomyces} (845 genomes) and \textit{Alloalcanivorax}. Only
+  Kraken2 reports them above 0.5\%; core\_nt gives 0.39\% and 0.28\%.
+\item \textbf{Five fungal genera were added.} Fungi are 11\% of BLAST-classified pass reads; Kraken2 Standard
+  has no fungi, so the first list could not find them.
+\item \textbf{Two Kraken2/BLAST signals are not sample taxa:} Kraken2's \textit{Homo} calls (31\% of
+  classified fail reads) are false positives on low-complexity reads, and the BLAST \textit{Oryza} calls are
+  mostly weak partial hits, with about 1\% of reads that are real rice DNA (a contaminant).
+\item \textbf{Still no host.} None of the 1,962 BLAST-classified reads is a green alga.
+\item \texttt{refset\_v2} (original \texttt{refset} + 1,411 bacterial + 277 fungal reference genomes) and
+  \texttt{refset\_v2\_nohost} are being built for every classifier and search tool. The old \texttt{refset}
+  databases are untouched.
+\end{enumerate}
+\end{keypoint}
+
+\section{Why this was done}
+The tool and reference-database review (\texttt{docs/phase1\_tool\_refdb\_gaps.pdf}, 6 December) found
+that \texttt{refset}, chosen from papers on \textit{Ulva}-associated bacteria, leaves 82\% of the lab's reads
+unclassified and contains none of the most common genera in the sample (finding R2). Its action plan was:
+\begin{enumerate}[leftmargin=1.4em]
+\item a broad first pass over the reads (Kraken2 Standard on all reads, \textbf{core\_nt BLAST on 5,000
+  length-stratified reads}),
+\item add every genus above about 0.5\% of classified reads, then \textbf{rebuild \texttt{refset} and freeze
+  it} before the classifier $\times$ refdb grid is run.
+\end{enumerate}
+On 13 December the Kraken2 half was done: 16 extra genera were listed in \texttt{bin/refset\_taxa\_extra.tsv}
+and their NCBI reference genomes downloaded (1,734 genomes). The list was marked \emph{provisional} because
+one tool chose it, and the review had already shown Kraken2 producing false positives on these reads (brown
+and red algae that minimap2 does not confirm). core\_nt finished downloading on 14 December, so the check
+could be run. This document covers that check (Section~\ref{sec:method}--\ref{sec:decisions}) and the
+rebuild (Section~\ref{sec:build}).
+
+\section{Method}\label{sec:method}
+\textbf{Reads.} The same lab reads as the review (Guppy 6.2.1 HAC, 7 of 10 FAST5 files; 19,110 pass and
+8,890 fail reads in \texttt{\textasciitilde/tmp/holes\_check/pass.fq} and \texttt{fail.fq}). Reads under 200 bp
+were dropped, then 2,500 pass and 2,500 fail reads were drawn, 500 from each length quintile, so short and long
+reads count equally (\texttt{bin/stratified\_subsample.py}, seed 1). Reads longer than 10 kb were cut to their
+first 10 kb to bound BLAST time (10 kb is far more than a genus call needs; 124 of the 5,000 reads (2.5\%) were cut).
+
+\textbf{BLAST.} \texttt{blastn -task megablast} 2.17.0 against core\_nt (NCBI, 5 December 2026 release:
+133.7 million sequences, 1.12 Tb), e-value $\le 10^{-10}$, 25 targets, one HSP per target. Ten chunks ran in
+parallel (8 threads each), 4.5 minutes in total.
+
+\textbf{Per-read call} (\texttt{bin/corent\_genus\_check.py}). Hits with bit score $\ge 95\%$ of the read's
+best hit are reduced to their lowest common ancestor (LCA) in the NCBI taxonomy, and then to genus. If the best
+hits cover less than 50\% of the read, the read is \emph{weak} and counted as unclassified. Kraken2
+(\texttt{standard\_16gb}, Kraken2 2.17.2, confidence 0) was run on the same 5,000 reads and its taxa reduced
+to genus the same way, so both methods are compared on identical reads at the same rank.
+
+\textbf{Rule.} The same rule as on 13 December, now applied to both methods: a genus is in if it is
+$\ge 0.5\%$ of the classified reads of the pass \emph{or} the fail set. A genus above 0.5\% in both methods is
+confirmed; one above it only in Kraken2 is not confirmed; one above it only in core\_nt is added.
+
+\section{Results}\label{sec:results}
+\begin{table}[h]\centering\small
+\begin{tabular}{lrrrrr}
+\toprule
+& reads & BLAST classified & BLAST weak & no BLAST hit & Kraken2 classified\\
+\midrule
+pass & 2,500 & 1,453 (58\%) & 327 & 720 & 960 (38\%)\\
+fail & 2,500 & 509 (20\%) & 231 & 1,760 & 351 (14\%)\\
+\bottomrule
+\end{tabular}
+\caption{Read-level outcome. BLAST classifies more reads than Kraken2 Standard, partly because core\_nt also
+holds eukaryotes (fungi, plants), which Kraken2 Standard lacks. Fail reads are mostly unclassifiable by either method.}
+\end{table}
+
+\begin{table}[h]\centering\small
+\begin{tabular}{llrrrrlL{4.3cm}}
+\toprule
+& & \multicolumn{2}{c}{core\_nt BLAST \%} & \multicolumn{2}{c}{Kraken2 \%} & & \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+genus & group & pass & fail & pass & fail & list & decision\\
+\midrule
+\textit{Cobetia} & Bact. & 14.80 & 18.86 & 20.73 & 13.11 & extra & keep (both agree)\\
+\textit{Okibacterium} & Bact. & 13.76 & 12.97 & 9.38 & 2.85 & extra & keep (both agree)\\
+\textit{Oryza} & Euk. & 8.26 & 13.56 & 0.00 & 0.00 & -- & contaminant (rice), not refset\\
+\textit{Salinicola} & Bact. & 13.49 & 9.43 & 11.15 & 3.70 & extra & keep (both agree)\\
+\textit{Paracoccus} & Bact. & 6.33 & 7.86 & 8.23 & 3.99 & extra & keep (both agree)\\
+\textit{Pseudoalteromonas} & Bact. & 5.23 & 4.91 & 7.19 & 4.84 & refset & keep (both agree)\\
+\textit{Halopseudomonas} & Bact. & 4.75 & 4.72 & 6.15 & 3.99 & extra & keep (both agree)\\
+\textit{Citromicrobium} & Bact. & 4.54 & 3.14 & 5.94 & 1.99 & extra & keep (both agree)\\
+\textit{Roseivirga} & Bact. & 2.48 & 1.96 & 2.60 & 0.28 & extra & keep (both agree)\\
+\textit{Rhodococcus} & Bact. & 1.72 & 2.16 & 2.60 & 0.57 & extra & keep (both agree)\\
+\textit{Alternaria} & Fungi & 2.00 & 0.79 & 0.00 & 0.00 & -- & add (fungi)\\
+\textit{Fusarium} & Fungi & 1.72 & 0.98 & 0.00 & 0.00 & -- & add (fungi)\\
+\textit{Emericellopsis} & Fungi & 1.58 & 1.38 & 0.00 & 0.00 & -- & add (fungi)\\
+\textit{Mesoflavibacter} & Bact. & 1.51 & 1.18 & 1.67 & 1.42 & extra & keep (both agree)\\
+\textit{Zunongwangia} & Bact. & 0.41 & 1.18 & 0.42 & 0.00 & extra & keep\\
+\textit{Halomonas} & Bact. & 1.03 & 0.39 & 1.88 & 0.85 & extra & keep (both agree)\\
+\textit{Bipolaris} & Fungi & 0.89 & 0.20 & 0.00 & 0.00 & -- & add (fungi)\\
+\textit{Stemphylium} & Fungi & 0.62 & 0.79 & 0.00 & 0.00 & -- & add (fungi)\\
+\textit{Microbacterium} & Bact. & 0.55 & 0.59 & 0.42 & 0.00 & extra & keep\\
+\textit{Vibrio} & Bact. & 0.41 & 0.59 & 0.42 & 0.57 & refset & keep (both agree)\\
+\textit{Pseudomonas} & Bact. & 0.07 & 0.59 & 0.94 & 1.14 & extra & keep (both agree)\\
+\textit{Curtobacterium} & Bact. & 0.41 & 0.59 & 0.73 & 0.00 & extra & keep (both agree)\\
+\textit{Marinomonas} & Bact. & 0.41 & 0.20 & 0.42 & 0.00 & refset & keep (literature list)\\
+\textit{Escherichia} & Bact. & 0.07 & 0.39 & 1.25 & 1.42 & refset & keep (literature list)\\
+\textit{Streptomyces} & Bact. & 0.14 & 0.39 & 0.52 & 0.85 & extra & drop\\
+\textit{Alloalcanivorax} & Bact. & 0.28 & 0.20 & 0.73 & 0.28 & extra & drop\\
+\textit{Roseovarius} & Bact. & 0.21 & 0.00 & 0.00 & 0.00 & refset & keep (literature list)\\
+\textit{Phaeobacter} & Bact. & 0.14 & 0.00 & 0.10 & 0.00 & refset & keep (literature list)\\
+\textit{Psychroserpens} & Bact. & 0.07 & 0.00 & 0.00 & 0.00 & refset & keep (literature list)\\
+\textit{Alteromonas} & Bact. & 0.07 & 0.00 & 0.00 & 0.00 & refset & keep (literature list)\\
+\textit{Mycobacterium} & Bact. & 0.00 & 0.00 & 0.00 & 1.14 & -- & not added\\
+\textit{Chryseobacterium} & Bact. & 0.00 & 0.00 & 0.00 & 0.57 & -- & not added\\
+\textit{Homo} & Euk. & 0.00 & 0.00 & 3.44 & 31.34 & -- & false positive (see 4.2)\\
+\bottomrule
+\end{tabular}
+\caption{Every genus at $\ge 0.5\%$ of classified reads in either method or read set, plus every genus of the
+existing lists that was seen at all. \% = share of the reads that method classified in that read set.
+``list'': \texttt{refset} = \texttt{bin/refset\_taxa.tsv}, extra = \texttt{bin/refset\_taxa\_extra.tsv}.}
+\end{table}
+
+\subsection{The bacteria}
+The Kraken2-derived list is largely right. The six dominant genera are confirmed with similar shares in both
+methods, and on reads where both give a genus they agree 92\% of the time. \textit{Zunongwangia} and
+\textit{Microbacterium} were just under 0.5\% in Kraken2 on this subsample but above it in core\_nt, so they
+stay. \textit{Streptomyces} and \textit{Alloalcanivorax} are above 0.5\% only in Kraken2 and are dropped.
+Kraken2 also reports \textit{Mycobacterium} and \textit{Chryseobacterium}, which core\_nt does not see at all;
+neither was ever in a list.
+
+\subsection{Kraken2's \textit{Homo} calls are false positives}\label{sec:homo}
+Kraken2 assigns 143 of the 5,000 reads to \textit{Homo} (31\% of its classified fail reads). core\_nt holds few
+human genomic sequences, so BLAST cannot settle this. Instead, all 5,000 reads were mapped with minimap2
+(\texttt{map-ont}) to GRCh38. Only \textbf{1 of the 143} has $\ge 50\%$ of its length aligned at MAPQ $\ge 20$,
+and 65.6\% of the bases of these reads are low-complexity (\texttt{dustmasker}), against 0.1\% for
+\textit{Cobetia} reads. They are low-complexity reads that Kraken2 places on human k-mers, not human DNA.
+Any Kraken2 \textit{Homo} share in this sample should be read as an artefact.
+
+\subsection{\textit{Oryza} (rice): mostly not rice, with a small real rice contaminant}
+BLAST assigns 189 reads to \textit{Oryza}, the third most common genus. The hits are to rice BAC clones,
+mRNAs and a microsatellite; they cover only 56\% of the read on average (88\% for \textit{Cobetia}) and the
+reads have more low-complexity sequence (5.5\%). Mapped to the full rice genome (IRGSP-1.0,
+GCF\_001433935.1), 51 of the 189 reads (27\%; 52 of all 5,000 reads) align over $\ge 50\%$ of their length
+at MAPQ $\ge 20$, against 68\% of \textit{Cobetia} reads to only three \textit{Cobetia} genomes. Those 52 reads
+are spread over 10 of the 12 chromosomes, apart from 12 in one 100 kb window of chromosome 5. About
+\textbf{1\% of reads are real rice nuclear DNA}, which can only be a contaminant (lab, reagents or handling), and
+the other $\sim$140 ``\textit{Oryza}'' reads are partial matches of unknown origin that land on rice because
+rice is heavily represented in core\_nt. This also explains the ``\textit{Oryza}'' artefact the review saw in
+Kraken2 PlusPFP: 21 of those reads are among these 189. Rice is \textbf{not} added to \texttt{refset\_v2}; it
+belongs in the contaminant panel (Section~\ref{sec:next}).
+
+\subsection{Fungi}
+158 pass and 31 fail reads (11\% and 6\% of BLAST-classified reads) are fungal. Most hit fungal mitochondrial
+genomes and rRNA operons at 87--92\% identity over 80--87\% of the read, the same identity the bacteria reach
+(mean identity of the best hit: \textit{Cobetia} 90.5\%, \textit{Okibacterium} 88.2\%), so they are real fungal DNA rather than spurious hits.
+They fall in two groups: Pleosporaceae (79 reads; \textit{Alternaria, Bipolaris, Stemphylium}) and
+Hypocreales (Bionectriaceae 31, \textit{Emericellopsis}; Nectriaceae 30, \textit{Fusarium}).
+\textit{Emericellopsis atlantica} is a marine fungus, and \textit{Alternaria} and \textit{Fusarium} are common
+seaweed endophytes and epiphytes. Because most hits are mitochondrial, the genus is less certain than the
+family: the three Pleosporaceae genera may be one fungus whose closest sequenced relatives are split across
+them. Under the rule, all five genera are added.
+
+\subsection{The host is still missing}
+Of the 1,962 BLAST-classified reads, \textbf{none} is assigned to green algae (Chlorophyta), although core\_nt
+contains \textit{Ulva} plastid, mitochondrial and rRNA sequences. The only seaweed reads are 3 assigned to
+\textit{Kappaphycus} (a red seaweed). This agrees with the review (R1: 0.1--0.3\% of reads on \textit{Ulva}) and
+means host identification is still open; \texttt{refset\_v2} does not solve it.
+
+\section{Decisions: what \texttt{refset\_v2} contains}\label{sec:decisions}
+\begin{table}[h]\centering\small
+\begin{tabularx}{\textwidth}{lrY}
+\toprule
+source & genomes & content\\
+\midrule
+\texttt{bin/refset\_taxa.tsv} (unchanged) & 530 & 5 \textit{Ulva} (host), 10 algae (decoys), 515 literature bacteria\\
+\texttt{bin/refset\_taxa\_extra.tsv} & 1,411 & 14 bacterial genera; \textit{Streptomyces} and \textit{Alloalcanivorax} commented out\\
+\texttt{bin/refset\_taxa\_fungi.tsv} (new) & 277 & \textit{Alternaria} 42, \textit{Fusarium} 218, \textit{Emericellopsis} 3, \textit{Bipolaris} 10, \textit{Stemphylium} 4\\
+\midrule
+\texttt{refset\_v2} & 2,218 & all of the above \\
+\texttt{refset\_v2\_nohost} & 2,213 & without the 5 \textit{Ulva} genomes\\
+\bottomrule
+\end{tabularx}
+\caption{Composition. Every genome is an NCBI reference genome (\texttt{datasets --reference}: one per
+species), the same rule as the original \texttt{refset}. Genome counts are the planned numbers; the build log
+reports the actual ones.}
+\end{table}
+\begin{itemize}[leftmargin=1.2em]
+\item The literature genera of the original list are kept even where the sample shows little of them, so
+  \texttt{refset\_v2} is a superset of \texttt{refset} and the two can be compared directly. The brown and
+  red algae stay as labelled decoys, as the review recommended.
+\item The genomes of dropped genera stay on disk in \texttt{refset\_genomes\_extra}; the merge takes only taxa
+  that are listed (uncommented), so re-adding one is a one-line change.
+\end{itemize}
+
+\begin{caution}
+\textbf{Borderline genera.} With 1,453 BLAST-classified pass reads and 509 fail reads, 0.5\% is 7.3 pass
+reads or 2.5 fail reads, so \textbf{3 fail reads are enough}. \textit{Pseudomonas, Curtobacterium, Vibrio} and
+\textit{Microbacterium} pass only on exactly 3 fail reads (\textit{Microbacterium} also on 8 pass reads),
+and \textit{Streptomyces} misses with 2. A 95\% binomial interval on 3/509 is 0.12--1.7\%, so the subsample
+cannot tell these genera apart from 0.5\%. They follow
+the rule as written; a larger BLAST sample (the run is cheap: 4.5 minutes per 5,000 reads) would settle
+them. \textit{Pseudomonas} matters most: 398 genomes for a genus seen in 3 fail reads.
+\end{caution}
+
+\section{The rebuild}\label{sec:build}
+\textbf{What changed in the repository} (not committed):
+\begin{itemize}[leftmargin=1.2em]
+\item \texttt{bin/refset\_taxa\_extra.tsv}: core\_nt check recorded in the header; \textit{Streptomyces} and
+  \textit{Alloalcanivorax} commented out with the reason.
+\item \texttt{bin/refset\_taxa\_fungi.tsv} (new): the five fungal genera, group \texttt{fungi}, with the rule
+  and date.
+\item \texttt{bin/download\_databases.sh}: new targets \texttt{fungi} (downloads to
+  \texttt{\$FYP\_DB/refset\_genomes\_fungi}), \texttt{refset\_v2} and \texttt{refset\_v2\_nohost}. A shared step
+  \texttt{refset\_v2\_genomes} merges the three download folders into \texttt{\$FYP\_DB/refset\_v2\_genomes}
+  by symlink, taking only taxa that are listed. \texttt{build\_refdb} now takes the genome folder as an
+  optional third argument and skips a level whose finished \texttt{refset.tsv} matches, so the restart loop
+  resumes instead of rebuilding.
+\item \texttt{config/experiment.yaml}: \texttt{resources.refdbs} entries for \texttt{refset\_v2} and
+  \texttt{refset\_v2\_nohost}. They are \emph{not} yet levels of \texttt{factors.refdb}; add them once the build
+  has finished and been checked.
+\item \texttt{bin/stratified\_subsample.py} and \texttt{bin/corent\_genus\_check.py} (new): the check itself.
+\end{itemize}
+
+\textbf{Running.} Started 14 December 2026, 11:14, detached, 32 threads:
+\begin{lstlisting}
+THREADS=32 setsid nohup bash -c "bin/download_databases.sh fungi && bin/download_databases.sh refset_v2 \
+  && bin/download_databases.sh refset_v2_nohost" \
+  > ~/dna_data/FYP/databases/download_refset_v2_2026-12-14.log 2>&1 < /dev/null &
+\end{lstlisting}
+Each level builds Kraken2, KrakenUniq, Centrifuge, Centrifuger, Kaiju, MetaBuli, ganon, Taxor, KMCP, sylph,
+DIAMOND and MEGAN databases, plus the labelled BLAST/LAST/MMseqs2 search databases, into
+\texttt{\$FYP\_DB/refdb/refset\_v2\{,\_nohost\}/}. Check progress with
+\texttt{grep '\textasciicircum\textbackslash[' <log> | tail}; a level is done when the log shows
+\texttt{refset\_v2: done} and \texttt{done; failed: none}.
+
+\begin{caution}
+\textbf{Size and time.} The original \texttt{refset} (530 genomes, 4.1 GB) took 3.5 hours per level at 16
+threads. \texttt{refset\_v2} is about 4--5 times larger (2,218 genomes; \textit{Fusarium} alone is 9.4 Gb), so
+expect roughly 10--15 hours per level at 32 threads, and two levels. KrakenUniq is the risk: its database was
+132 GB for \texttt{refset}, and if it grows in proportion it will be larger than the server's 400 GB of RAM,
+which makes KrakenUniq runs slow (it then has to be run with \texttt{--preload-size}). If that happens,
+drop KrakenUniq for \texttt{refset\_v2} rather than shrink the reference set.
+\end{caution}
+
+\section{What is still open}\label{sec:next}
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{Add rice to the contaminant panel} (\texttt{panels/contaminants}: IRGSP-1.0 next to GRCh38), so
+  that the $\sim$1\% rice reads are reported as contamination and not left unclassified.
+\item \textbf{Treat Kraken2 \textit{Homo} calls as artefacts} in every summary (or mask low-complexity reads
+  before classification); otherwise ``human contamination'' will look like a 30\% effect in fail reads.
+\item \textbf{The host is still unidentified} (review R1). No method finds green algae; the next steps there are
+  unchanged (green-algal organelle panel, barcodes, metaFlye plastid contigs).
+\item \textbf{Add \texttt{refset\_v2} / \texttt{refset\_v2\_nohost} to \texttt{factors.refdb}} once both builds
+  report \texttt{failed: none}, and re-run the \texttt{holes\_check} comparison to confirm the unclassified
+  share falls from 82\%.
+\item Optionally re-run the BLAST check on 20,000 reads to settle the borderline genera.
+\end{enumerate}
+
+\section{Reproducing the check}
+Work folder: \texttt{\textasciitilde/tmp/corent\_check}: the subsample, BLAST and Kraken2 outputs, the rice and
+GRCh38 PAFs, and the tables \texttt{result/per\_read.tsv}, \texttt{genus\_table.tsv} and \texttt{decision.tsv}.
+\begin{lstlisting}
+P=~/anaconda3/envs/env-analysis/bin; cd ~/tmp/corent_check
+$P/python bin/stratified_subsample.py --in ../holes_check/pass.fq --label pass --n 2500 --out pass.fa
+$P/python bin/stratified_subsample.py --in ../holes_check/fail.fq --label fail --n 2500 --out fail.fa
+cat pass.fa fail.fa > sub.fa
+./run_blast.sh            # megablast vs core_nt, 10 chunks x 8 threads -> blast_core_nt.tsv
+kraken2 --db $FYP_DB/refdb/standard_16gb/kraken2 --output kraken_std16.out --report kraken_std16.rep sub.fa
+$P/python bin/corent_genus_check.py --blast blast_core_nt.tsv --query sub.fa --kraken kraken_std16.out \
+  --taxonomy $FYP_DB/taxonomy --taxa bin/refset_taxa.tsv --taxa bin/refset_taxa_extra.tsv --out result
+minimap2 -x map-ont --secondary=no <IRGSP-1.0 | GRCh38> sub.fa    # Sections 4.2-4.3
+\end{lstlisting}
+(\texttt{bin/} paths are relative to the repository; \texttt{run\_blast.sh} is in the work folder.)
+The Kraken2 rule's original inputs are in \texttt{\textasciitilde/tmp/holes\_check}.
+
+\end{document}

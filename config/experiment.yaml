@@ -39,6 +39,10 @@ trim:                    # LSK110 ligation adapter (LA) from the lab protocol (M
   cutadapt_overlap: 12
   headcrop: 30           # per-base Q is low in the first ~30 and last ~10 bases
   tailcrop: 10
+bracken:                 # after kraken2, where the database has Bracken k-mer files (standard_*, pluspfp_*)
+  read_len: 150          # workplan: Bracken -r 150 (database150mers.kmer_distrib)
+  threshold: 10          # Bracken default: taxa with fewer reads are not re-estimated
+  levels: "G S"          # genus and species; metrics bracken_G_* / bracken_S_* in results.tsv
 blast:
   subsample: 2000        # reads per read set (passed and failed), same seed everywhere
   seed: 11
@@ -155,7 +159,17 @@ resources:
       root: /home/induwara/dna_data/FYP/databases/refdb/refset_nohost
       classifiers: [kraken2, krakenuniq, centrifuge, centrifuger, kaiju, metabuli, ganon, taxor, kmcp, sylph, diamond, megan]
       search: /home/induwara/dna_data/FYP/databases/refdb/refset_nohost/search/refdb
-    standard_8gb:    # Kraken2 Standard (RefSeq archaea, bacteria, viral, plasmid, human) capped at 8 GB
+    # refset_v2 / refset_v2_nohost: data-driven rebuild (docs/refset_v2_core_nt_check.pdf). Not yet a level in
+    # factors.refdb: add them there once bin/download_databases.sh refset_v2 / refset_v2_nohost have finished.
+    refset_v2:       # refset + core_nt-confirmed bacteria (refset_taxa_extra.tsv) + fungi (refset_taxa_fungi.tsv)
+      root: /home/induwara/dna_data/FYP/databases/refdb/refset_v2
+      classifiers: [kraken2, krakenuniq, centrifuge, centrifuger, kaiju, metabuli, ganon, taxor, kmcp, sylph, diamond, megan]
+      search: /home/induwara/dna_data/FYP/databases/refdb/refset_v2/search/refdb
+    refset_v2_nohost:
+      root: /home/induwara/dna_data/FYP/databases/refdb/refset_v2_nohost
+      classifiers: [kraken2, krakenuniq, centrifuge, centrifuger, kaiju, metabuli, ganon, taxor, kmcp, sylph, diamond, megan]
+      search: /home/induwara/dna_data/FYP/databases/refdb/refset_v2_nohost/search/refdb
+    standard_8gb:   # Kraken2 Standard (RefSeq archaea, bacteria, viral, plasmid, human) capped at 8 GB
       root: /home/induwara/dna_data/FYP/databases/refdb/standard_8gb
       classifiers: [kraken2]
     standard_16gb:

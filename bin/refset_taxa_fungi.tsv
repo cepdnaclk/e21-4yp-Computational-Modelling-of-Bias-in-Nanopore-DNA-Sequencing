@@ -1,0 +1,12 @@
+# Fungal genera for the data-driven reference set refset_v2 (docs/refset_v2_core_nt_check.pdf).
+# Rule: every genus with >= 0.5% of BLAST-classified reads in the core_nt first pass (megablast, 5,000
+# length-stratified lab reads, pass or fail; ~/tmp/corent_check) that is not already in refset_taxa*.tsv.
+# Kraken2 Standard has no fungi, so the 2026-12-13 Kraken2 rule could not find these. Rule applied 2026-12-14.
+# Identity to core_nt is 87-92%, like the bacteria; most hits are mitochondrial genomes and rRNA, so the
+# genus is less certain than the family (Pleosporaceae: Alternaria, Bipolaris, Stemphylium; Hypocreales:
+# Fusarium, Emericellopsis).
+fungi	Alternaria
+fungi	Fusarium
+fungi	Emericellopsis
+fungi	Bipolaris
+fungi	Stemphylium

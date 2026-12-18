@@ -103,11 +103,11 @@ analyses:
     classifier: [kraken2, krakenuniq, centrifuge, centrifuger, kaiju, metabuli, ganon, taxor, kmcp, sylph, diamond, megan]
     # reference database (content) = its own factor; a classifier x refdb pair runs where that
     # classifier has a database for it (resources.refdbs.<refdb>.classifiers)
-    refdb: [refset, refset_nohost, standard_8gb, standard_16gb, pluspfp_16gb]
+    refdb: [refset, refset_nohost, refset_v2, refset_v2_nohost, standard_8gb, standard_16gb, pluspfp_16gb]
     confidence: [0, 0.1, 0.5]          # Kraken2 --confidence (kraken2 only)
   blast:
     blast_tool: [megablast, dc-megablast, blastn, minimap2, diamond, last, mmseqs2]
-    refdb: [refset, refset_nohost, core_nt]   # core_nt: NCBI nucleotide (blastn family), as in the lab protocol
+    refdb: [refset, refset_nohost, refset_v2, refset_v2_nohost, core_nt]   # core_nt: NCBI nucleotide (blastn family), as in the lab protocol
 
 resources:
   basecallers:
@@ -159,8 +159,8 @@ resources:
       root: /home/induwara/dna_data/FYP/databases/refdb/refset_nohost
       classifiers: [kraken2, krakenuniq, centrifuge, centrifuger, kaiju, metabuli, ganon, taxor, kmcp, sylph, diamond, megan]
       search: /home/induwara/dna_data/FYP/databases/refdb/refset_nohost/search/refdb
-    # refset_v2 / refset_v2_nohost: data-driven rebuild (docs/refset_v2_core_nt_check.pdf). Not yet a level in
-    # factors.refdb: add them there once bin/download_databases.sh refset_v2 / refset_v2_nohost have finished.
+    # refset_v2 / refset_v2_nohost: data-driven rebuild (docs/refset_v2_core_nt_check.pdf). Built 2026-12-16;
+    # levels of factors.refdb (classify + blast) since 2026-12-18.
     refset_v2:       # refset + core_nt-confirmed bacteria (refset_taxa_extra.tsv) + fungi (refset_taxa_fungi.tsv)
       root: /home/induwara/dna_data/FYP/databases/refdb/refset_v2
       classifiers: [kraken2, krakenuniq, centrifuge, centrifuger, kaiju, metabuli, ganon, taxor, kmcp, sylph, diamond, megan]

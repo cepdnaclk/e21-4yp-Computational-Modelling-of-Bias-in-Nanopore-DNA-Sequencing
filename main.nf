@@ -129,7 +129,7 @@ process FASTQC {
     script:
     """
     mkdir -p fastqc
-    fastqc --threads ${task.cpus} --outdir fastqc --quiet reads.fastq.gz
+    fastqc --threads 4 --memory 8192 --outdir fastqc --quiet reads.fastq.gz
     """
 }
 

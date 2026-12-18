@@ -59,5 +59,7 @@ cd "$OUTDIR/_runs"
 
 # 3) Collect every metadata.json + results.tsv into summary tables
 "$PY" "$REPO/bin/collect_results.py" --outdir "$OUTDIR"
+# 4) Taxonomic composition of every classify / blast read set (long table + count matrices for modelling)
+"$PY" "$REPO/bin/collect_compositions.py" --outdir "$OUTDIR"
 echo "finished_utc: $(date -u +%FT%TZ)" >> "$RUN_DIR/run_info.yaml"
 echo "Done. Summary: $OUTDIR/_summary/"

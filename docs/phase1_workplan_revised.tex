@@ -1,0 +1,308 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{booktabs,longtable,tabularx,array}
+\usepackage{xcolor,listings,enumitem,titlesec,fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\usepackage{tcolorbox}
+\definecolor{acc}{HTML}{1F5F8B}
+\definecolor{codebg}{HTML}{F4F6F8}
+\definecolor{good}{HTML}{E5F4E4}
+\definecolor{warn}{HTML}{F9EEDA}
+\definecolor{bad}{HTML}{F8E1E1}
+\titleformat{\section}{\large\bfseries\color{acc}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\setlength{\parskip}{0.45em}\setlength{\parindent}{0pt}\setlength{\emergencystretch}{3em}
+\setlist{itemsep=0.15em,topsep=0.25em}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},frame=single,rulecolor=\color{codebg},
+  breaklines=true,breakatwhitespace=false,columns=fullflexible,keepspaces=true,showstringspaces=false,
+  xleftmargin=0.3em,xrightmargin=0.3em,aboveskip=0.5em,belowskip=0.6em,upquote=true,
+  literate={-}{{\char45}}1}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}\renewcommand{\arraystretch}{1.2}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize Phase 1 workplan, revised 18 December 2026}\fancyfoot[R]{\footnotesize\thepage}
+\newtcolorbox{keypoint}{colback=good,colframe=good,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{caution}{colback=warn,colframe=warn,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{problem}{colback=bad,colframe=bad,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newcommand{\done}{\textcolor{green!45!black}{\textbf{done}}}
+\newcommand{\todo}{\textcolor{orange!80!black}{\textbf{to do}}}
+\newcommand{\changed}{\textcolor{acc}{\textbf{changed}}}
+
+\begin{document}
+
+{\LARGE\bfseries\color{acc} Phase 1 --- 3-Week Workplan (revised)}\\[0.3em]
+{\large Nanopore sequencing composition bias \textbullet{} seaweed metagenomics FYP}\\[0.2em]
+{\small e21-4yp Computational Modelling of Bias in Nanopore DNA Sequencing \textbullet{} revised 18 December 2026
+\textbullet{} replaces nothing: the original \texttt{Phase1\_Workplan.pdf} is kept as issued}
+
+\vspace{0.6em}
+\textbf{Goal (unchanged).} Find where the host--microbe composition bias arises in the seaweed run by analysing
+passed \emph{and} failed reads, build the full bioinformatics pipeline, and produce the first composition tables
+and bias evidence. Covers milestones M2--M3 and sets up M4.
+
+\begin{keypoint}
+\textbf{What changed since the original plan, and why.}
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{Host references.} The plan used \textit{Saccharina japonica} and \textit{Ectocarpus siliculosus},
+  which are \emph{brown} algae. The sample is a \emph{green} seaweed (Jaffna), so host mapping uses
+  \textit{Ulva} references instead. The host species is still \textbf{not identified}: no BLAST-classified read
+  so far is a green alga. Identifying it is now a Week 2 task.
+\item \textbf{Compute.} There is no HPC queue: all work runs on one Linux server (4 $\times$ NVIDIA A16 15 GB,
+  400 GB RAM, $\sim$3.6 TB free), with no sudo. Queue-related steps are removed.
+\item \textbf{No POD5.} \texttt{pod5 convert} fails on this data (VBZ compression plugin error). Dorado 0.9.6
+  reads the R9.4.1 FAST5 files directly, and Guppy is used as the plan's fallback, so POD5 is skipped.
+\item \textbf{One Nextflow pipeline instead of separate scripts.} Every pipeline choice (basecaller, model,
+  trimming, quality metric and threshold, length filter, aligner, classifier, reference database, search tool)
+  is a \emph{factor}; each combination gets its own folder with \texttt{metadata.json} and \texttt{results.tsv}.
+  The plan's single path (Dorado HAC $\to$ NanoFilt $\to$ Porechop $\to$ Kraken2) is one path through it.
+\item \textbf{Reference databases were made data-driven.} A Kraken2 Standard-8 + \textit{Ulva}-literature
+  reference set left 82\% of reads unclassified. The new \texttt{refset\_v2} (1,493 genomes: algae, the
+  bacteria confirmed against NCBI core\_nt, and fungi) and \texttt{refset\_v2\_nohost} were built for all 12
+  classifiers on 16 December. The full NCBI core\_nt BLAST database is downloaded too, so the ``algal subset''
+  BLAST database is no longer needed.
+\item \textbf{No demultiplexing.} The run used SQK-LSK110 (ligation, no barcodes) for one sample, so the
+  qcat/Dorado demux step is dropped.
+\end{enumerate}
+\end{keypoint}
+
+\section{Phase 1 overview and status}
+\begin{tabularx}{\linewidth}{@{}L{1.4cm}L{3.3cm}YL{1.6cm}@{}}
+\toprule
+\textbf{Week} & \textbf{Theme} & \textbf{Key goal} & \textbf{Status}\\\midrule
+Week 1 & Setup \& basecalling & Environments, tools, data inventory, pilot basecall & \done\\
+Week 2 & Full basecall, QC \& DBs & All reads basecalled at every QC threshold; failed reads kept; databases built and
+  recorded; host species identified & DBs \done; runs \todo\\
+Week 3 & Analysis \& bias & Host separation, failed-read BLAST, read-class features, composition table, summary & \todo\\
+\bottomrule
+\end{tabularx}
+
+\section{Week 1 --- environment setup, data intake, pilot basecall \hfill \done}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Environments.} 15 conda environments instead of the planned 5, because each extra tool family
+  (Bonito, classifiers, protein search, signal tools, simulators, Nextflow) needs its own dependency set.
+  \texttt{setup.sh} rebuilds all of them from exact lock files (\texttt{envs/lock/}) and was checked to give an
+  identical rebuild. Dorado 0.9.6 is installed as a binary with its R9.4.1 models (0.9.x is the last series that
+  supports R9.4.1; the guide pinned 0.9.1).
+\item \textbf{Inventory.} 10 multi-read FAST5 files (6 pass, 4 fail; 35,631 reads), R9.4.1 FLO-MIN106,
+  SQK-LSK110, 4 kHz: \texttt{week1\_pilot/inventory/inventory.csv}. There is no known or spiked input
+  composition, so the dataset has no ground truth (see risks).
+\item \textbf{Pilot.} Dorado 0.9.6 HAC (\texttt{dna\_r9.4.1\_e8\_hac@v3.3}) on a pilot subset, NanoPlot and
+  NanoStat; versions in \texttt{week1\_pilot/versions.txt}.
+\item \textbf{Data issues found} (recorded in \texttt{CLAUDE.md}): the lab's Guppy HAC run covered only 7 of 10
+  files; about 80\% of reads still carry the LSK110 adapter; 188 artefact fail reads are longer than 50 kb; the
+  flow cell was weak (315 pores at start).
+\end{itemize}
+
+\section{Week 2 --- full basecall, multi-threshold QC, databases, host identification}
+\textbf{Theme:} produce every read set the bias analysis needs, with failed reads kept, and fix the host reference.
+
+\subsection*{Day 1 --- launch the Week 2 core run \hfill \todo}
+One pipeline run covers the plan's Days 1--3 and the Kraken2/BLAST checks:
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Basecall all 10 FAST5 files, no pre-filter.} Guppy 6.2.1 HAC (the lab's version, now on all
+  files), Dorado 0.9.6 HAC (iteration) and Dorado 0.9.6 SUP (final run). The pipeline basecalls with
+  min-Q 0 and does all filtering afterwards, so nothing is dropped by the basecaller.
+\item \textbf{Trimming.} none and Porechop (the lab protocol), on all reads before filtering.
+\item \textbf{Multi-threshold QC.} \texttt{bin/qc\_split.py} replaces NanoFilt: mean-error Q at 0, 7, 8, 9 and
+  10 (9 = the lab's threshold), each with minimum length 0 and 500. Every QC folder writes
+  \texttt{passed.fastq.gz}, \texttt{failed.fastq.gz} and \texttt{artefact.fastq.gz} (reads $>$50 kb).
+  \textbf{Failed reads are always kept.}
+\item \textbf{Classification and search.} Kraken2 (+ Bracken, read length 150, genus and species) against
+  \texttt{standard\_8gb} and \texttt{refset\_v2}; megablast of a 2,000-read subsample against
+  \texttt{refset\_v2} and core\_nt.
+\item Size: 3 basecalls $\to$ 6 trim nodes $\to$ 60 QC nodes $\to$ 240 analysis folders (checked with
+  \texttt{design.py}). Command in Section~\ref{sec:cmd}.
+\end{itemize}
+
+\subsection*{Day 2 --- identify the host \hfill \todo}
+The host-mapping rate (Week 3) means nothing until the reference is the right species.
+\begin{itemize}[leftmargin=1.2em]
+\item Map all passed and failed reads against the green-algal organelle panel
+  (\path{databases/panels/green_organelles}: 841 complete chloroplast and mitochondrial genomes of
+  Chlorophyta, NCBI, 13 Dec) with minimap2; tabulate hits per species.
+\item Search for the rbcL and tufA marker genes (protein panel \texttt{green\_organelles\_proteins.faa}) with
+  DIAMOND, which tolerates nanopore indels better than nucleotide search.
+\item If a species or genus stands out: download its nuclear and organelle genomes, add them as a new
+  \texttt{host\_ref} level, and rebuild the host part of \texttt{refset\_v2}. If nothing stands out, report the
+  host fraction as an upper bound and say so in the Week 3 summary.
+\end{itemize}
+
+\subsection*{Days 3--4 --- QC reports and first checks \hfill \todo}
+\begin{itemize}[leftmargin=1.2em]
+\item From the core run: pass rate, read count, N50 and mean Q per basecall $\times$ threshold (in
+  \path{_summary/results_long.tsv}); NanoPlot on passed and failed reads of the baseline path.
+\item Compare Q-score and length distributions of passed and failed reads at each threshold.
+\item Check the adapter metrics: share of reads still carrying the LSK110 adapter after Porechop
+  (\texttt{adapter\_scan.py}). The 1-file test showed Porechop does not remove all of it.
+\item Launch the full one-factor-at-a-time run (106 combinations, all basecallers, trimmers, aligners and
+  classifiers) in the background; it supports the tool-sensitivity comparisons and can run into Week 3.
+\end{itemize}
+
+\subsection*{Day 5 --- record databases and versions \hfill \todo}
+\begin{itemize}[leftmargin=1.2em]
+\item Write \texttt{databases/README.md} from the \texttt{SOURCE.txt} files: download date, URL or NCBI query,
+  accession list and checksums for every database (Section~\ref{sec:db}).
+\item Dated notebook entry: \texttt{notebooks/week2\_YYYYMMDD.md} with commands, versions and run IDs.
+\item Re-export environment lock files (\texttt{setup.sh --export}) if any tool was installed.
+\end{itemize}
+
+\section{Week 3 --- host separation, failed-read BLAST, bias characterisation}
+\textbf{Theme:} the read-level composition picture, and the pipeline stage where bias arises (literature review
+Section XII.A).
+
+\subsection*{Days 1--2 --- host / microbial read separation \hfill \changed}
+\begin{itemize}[leftmargin=1.2em]
+\item Map passed \emph{and} failed reads at every threshold with minimap2 (plus winnowmap, ngmlr, lra and
+  hostile in the full run) against the host references: \textit{Ulva} chloroplasts, all NCBI \textit{Ulva}
+  genomes, and the species found on Week 2 Day 2.
+\item The pipeline reports host share at MAPQ 0, 20 and 60, and keeps host and non-host read IDs per folder.
+\item Mapping-rate table: read set $\times$ threshold $\times$ host reference. The plan's Saccharina vs
+  Ectocarpus comparison becomes ``closest reference vs genus-level reference'' (reference-distance effect, Gap 6).
+\end{itemize}
+
+\subsection*{Day 3 --- BLAST of QC-failed reads (core experiment) \hfill \changed}
+\begin{itemize}[leftmargin=1.2em]
+\item Subsample failed reads at Q8 (the plan says 2,000--5,000; the pipeline uses 2,000 with seed 11 by default,
+  raise to 5,000 for this run) and search against core\_nt and \texttt{refset\_v2}.
+\item Fraction of failed reads whose top hit is host / algal, bacterial, fungal, contaminant or none; same for
+  passed reads.
+\item \textbf{Key test:} are failed reads enriched for host DNA relative to passed reads? If yes, QC filtering is
+  a major bias stage.
+\item Known artefacts to exclude from the interpretation: Kraken2 \textit{Homo} calls on low-complexity reads
+  (false positives) and \textit{Oryza} hits (mostly spurious; $\sim$1\% real rice contamination).
+\end{itemize}
+
+\subsection*{Day 4 --- sequence features by read class \hfill unchanged}
+\begin{itemize}[leftmargin=1.2em]
+\item GC, length and Q-score per read class (passed, failed, host, non-host) from the per-read tables the pipeline
+  writes (\texttt{reads\_table.tsv.gz}) or \texttt{seqkit fx2tab}.
+\item Violin plots of GC, log-length histograms, Q-score distributions; Mann--Whitney U on GC between host and
+  non-host reads. Save TSVs for Phase 2.
+\end{itemize}
+
+\subsection*{Day 5 --- composition table and Phase 1 summary \hfill \changed}
+\begin{itemize}[leftmargin=1.2em]
+\item Per read set: host \%, classified microbial \% (Kraken2 + Bracken), unclassified \%; with
+  \texttt{refset\_v2} vs \texttt{refset\_v2\_nohost} to show the missing-host effect.
+\item Effects across factors: one-factor contrasts and factorial logistic models (\texttt{bin/effects.py}), with
+  bootstrap over reads for intervals (there are no replicates).
+\item Phase 1 summary: (1) bias at the QC stage, (2) at host separation, (3) features that separate host and
+  microbial reads, (4) whether failed reads are enriched for host DNA, (5) limitations: no ground-truth
+  composition, unconfirmed host, discontinued R9.4.1 chemistry.
+\end{itemize}
+
+\section{Environments}
+All install without sudo from bioconda / conda-forge or as binaries in \texttt{\textasciitilde/bin}.
+\texttt{./setup.sh} rebuilds them; \texttt{./setup.sh --export} refreshes \texttt{envs/} after any change.
+
+\begin{tabularx}{\linewidth}{@{}L{2.6cm}Y@{}}
+\toprule
+\textbf{Environment} & \textbf{Main tools}\\\midrule
+env-basecall & h5py, samtools; Dorado 0.9.6 binary in \texttt{\textasciitilde/bin} (models in \texttt{\$DORADO\_MODELS}); Guppy 6.2.1 and 6.5.7 in \texttt{\textasciitilde/tools}\\
+env-bonito & Bonito 0.7.3 (pip)\\
+env-qc & NanoFilt, NanoPlot, NanoStat, Porechop, porechop\_abi, cutadapt, chopper, Filtlong, seqkit, edlib, pysam\\
+env-align & minimap2, winnowmap, ngmlr, lra, samtools, bedtools\\
+env-hostile & hostile\\
+env-classify & Kraken2, Bracken, Centrifuge, KrakenTools, BLAST+\\
+env-taxa & KrakenUniq, Centrifuger, Kaiju, metabuli, ganon, taxor, kmcp, sylph\\
+env-protein & DIAMOND, MEGAN\\
+env-metamaps, env-emu & MetaMaps; Emu\\
+env-analysis & Python, pandas, numpy, seaborn, statsmodels, biopython, pysam, BLAST+, DIAMOND, LAST, MMseqs2, minimap2\\
+env-workflow, env-signal, env-sim, env-assembly & Nextflow; f5c, slow5tools; read-simulation tools; Flye (organelle use only)\\
+\bottomrule
+\end{tabularx}
+
+\section{Reference databases and genomes}\label{sec:db}
+All under \texttt{\textasciitilde/dna\_data/FYP/databases} (each folder has a \texttt{SOURCE.txt}).
+
+\begin{tabularx}{\linewidth}{@{}L{3.4cm}YL{2.3cm}@{}}
+\toprule
+\textbf{Resource} & \textbf{Purpose / content} & \textbf{Status}\\\midrule
+\textit{Ulva} chloroplasts (3) & First host reference (\texttt{host\_ref=ulva\_chloroplast}) & \done\\
+All NCBI \textit{Ulva} genomes & Genus-level host reference (\texttt{ulva\_refset}) & \done\\
+Green-algal organelle panel & 841 Chlorophyta chloroplast + mitochondrion genomes; host identification & \done\ (13 Dec)\\
+Host genome of the real species & Replaces Saccharina / Ectocarpus & \todo\ (Week 2 Day 2)\\
+Kraken2 standard\_8gb, standard\_16gb, pluspfp\_16gb & Prebuilt Kraken2 + Bracken files (50--300-mers) & \done\\
+\texttt{refset}, \texttt{refset\_nohost} & 530 genomes from the \textit{Ulva}-literature list, all 12 classifiers + search & \done\ (29 Nov)\\
+\texttt{refset\_v2}, \texttt{refset\_v2\_nohost} & 1,493 / 1,488 genomes (10 algae, 1,396 bacteria, 82 fungi, 5 host); all 12 classifiers + BLAST; 362 / 351 GB & \done\ (16 Dec)\\
+NCBI core\_nt & Full BLAST nucleotide database (lab protocol) & \done\\
+Contaminant panel & Human GRCh38, phiX, lambda, \textit{E.\ coli} K-12, UniVec & \done\\
+\bottomrule
+\end{tabularx}
+
+Disk: about 3.6 TB free on the server after all builds, so the original plan's disk-quota limits no longer apply.
+
+\section{Repository and output layout}
+The plan's \texttt{data/}, \texttt{results/} folders are replaced by the pipeline's output tree; raw data stays
+read-only in \texttt{\textasciitilde/dna\_data/FYP}.
+\begin{lstlisting}
+repo/  main.nf  run_pipeline.sh  setup.sh  config/experiment.yaml  bin/  envs/  docs/  notebooks/  README.md
+~/dna_data/FYP/outputs/
+  basecaller=<b>/model=<m>/                    basecall: reads + sequencing summary, metadata.json, results.tsv
+    trim=<t>/qfilter=<q>/minq=<n>/minlen=<l>/  passed / failed / artefact FASTQ, per-read table
+      analysis=host_map/aligner=<a>/host_ref=<r>/
+      analysis=classify/classifier=<c>/refdb=<d>[/confidence=<x>]/
+      analysis=blast/blast_tool=<s>/refdb=<d>/
+  _summary/results_long.tsv                    every metric of every folder, one table
+\end{lstlisting}
+
+\section{Deliverables by the end of Week 3}
+\begin{tabularx}{\linewidth}{@{}L{4.3cm}YL{1.6cm}@{}}
+\toprule
+\textbf{Deliverable} & \textbf{Where} & \textbf{Status}\\\midrule
+Dataset inventory & \texttt{week1\_pilot/inventory/inventory.csv} & \done\\
+Basecalling + QC pipeline & Nextflow \texttt{main.nf}, \texttt{run\_pipeline.sh}, tested on 1 file & \done\\
+Reference databases + records & \texttt{databases/}; \texttt{databases/README.md} & DBs \done; README \todo\\
+QC reports at Q7/Q8/Q10 (+Q0, Q9) & per-folder \texttt{results.tsv}, NanoPlot & \todo\\
+Failed reads, retained & \texttt{failed.fastq.gz} in every QC folder & \todo\ (run)\\
+Host identification note & notebook entry + new \texttt{host\_ref} & \todo\\
+Failed-read BLAST results & \texttt{analysis=blast/...}, summary table & \todo\\
+Host-mapping rate table & read set $\times$ threshold $\times$ host reference & \todo\\
+Composition table & Kraken2 + Bracken, \texttt{refset\_v2} vs \texttt{nohost} & \todo\\
+GC / length / Q plots by read class & \texttt{results/figures/} & \todo\\
+Notebook entries, versions & dated Markdown, \texttt{metadata.json} per folder & partly\\
+\bottomrule
+\end{tabularx}
+
+\section{Risks and mitigations}
+\begin{tabularx}{\linewidth}{@{}L{4cm}L{1.6cm}Y@{}}
+\toprule
+\textbf{Risk} & \textbf{Likelihood} & \textbf{Mitigation}\\\midrule
+Host species stays unknown & High & Organelle panel + rbcL/tufA (Week 2 Day 2); otherwise report host share as a bound
+  and use \textit{Ulva} as the stated proxy\\
+No ground-truth composition & Certain & Failed-read BLAST and multi-threshold QC are the primary evidence; raw-signal
+  mock communities (\texttt{docs/raw\_signal\_mock\_datasets.pdf}) for Phase 2 validation\\
+Long runtime of the full grid & Medium & Week 2 core run first (240 folders); one-factor-at-a-time run in the
+  background; Bonito batch size capped at 64 (it hangs on out-of-memory)\\
+Classifier false positives & Known & Cross-check Kraken2 with BLAST on the same reads (92\% genus agreement); exclude
+  \textit{Homo} low-complexity and \textit{Oryza} calls\\
+NCBI downloads failing & Medium & Retrying, resumable downloads with a watchdog; only needed again for a new host genome\\
+Discontinued chemistry (R9.4.1) & Certain & Use tools that still support it (Dorado 0.9.x, Guppy); state the limit\\
+\bottomrule
+\end{tabularx}
+
+\section{Quick reference: commands}\label{sec:cmd}
+Week 2 core run (preview with \texttt{--list} first; the pipeline writes to \texttt{\textasciitilde/dna\_data/FYP/outputs}):
+\begin{lstlisting}
+./run_pipeline.sh config/experiment.yaml --mode full \
+  --select basecall=guppy-6.2.1:hac,dorado-0.9.6:hac,dorado-0.9.6:sup \
+  --select trim=none,porechop --select qfilter=meanerr \
+  --select minq=0,7,8,9,10 --select minlen=0,500 \
+  --select analysis=classify,blast --select classifier=kraken2 --select confidence=0 \
+  --select classify.refdb=standard_8gb,refset_v2 \
+  --select blast.refdb=refset_v2,core_nt --select blast_tool=megablast
+\end{lstlisting}
+Full one-factor-at-a-time run (after the core run; two runs cannot share a launch folder):
+\begin{lstlisting}
+./run_pipeline.sh config/experiment.yaml --mode ofat
+\end{lstlisting}
+Host identification against the green-algal organelle panel:
+\begin{lstlisting}
+minimap2 -cx map-ont databases/panels/green_organelles/green_organelles.fa reads.fastq.gz > organelles.paf
+\end{lstlisting}
+Rebuild the environments on a new machine: \texttt{./setup.sh}; after an install: \texttt{./setup.sh --export}.
+
+\end{document}

@@ -14,6 +14,7 @@ params.outdir = null
 params.fast5 = []
 params.threads = 16
 params.gpu_device = 'cuda:all'
+params.krakenuniq_preload = '16G'   // KrakenUniq loads its database in chunks of this size (limits RAM)
 params.bonito_batchsize = 64   // Bonito's default batch runs out of memory on a 15 GB A16
 params.conda_base = "${System.getenv('HOME')}/anaconda3"
 params.taxonomy = ''
@@ -22,6 +23,9 @@ params.host_map = [mapq: '0,20,60']
 params.trim = [lsk110_top: 'CCTGTACTTCGTTCAGTTACGTATTGCT', lsk110_bottom: 'GCAATACGTAACTGAACGAAGTACAGG',
                cutadapt_error: 0.2, cutadapt_overlap: 12, headcrop: 30, tailcrop: 10, scan_window: 150]
 params.blast = [subsample: 2000, seed: 11, evalue: '1e-5', max_target_seqs: 5]
+// Bracken after every kraken2 node whose database has database<read_len>mers.kmer_distrib (Kraken2
+// standard_* / pluspfp_*; not the custom refsets). Workplan: read length 150, genus and species.
+params.bracken = [read_len: 150, threshold: 10, levels: 'G S']
 params.host_taxid = '3118'   // genus Ulva: the host clade when grouping taxonomy-based hits
 
 
@@ -125,7 +129,7 @@ process FASTQC {
     script:
     """
     mkdir -p fastqc
-    fastqc --threads ${task.cpus} --outdir fastqc --quiet reads.fastq.gz
+    fastqc --threads 4 --memory 8192 --outdir fastqc --quiet reads.fastq.gz
     """
 }
 
@@ -253,6 +257,7 @@ process CLASSIFY {
     output:
     path '*.kreport'
     path '*.out.gz', optional: true
+    path '*.bracken_*', optional: true
     path 'top_taxa.tsv'
     path 'results.tsv', emit: results
     path 'metadata.json'
@@ -265,14 +270,21 @@ process CLASSIFY {
     export PATH="\$PATH:${params.conda_base}/envs/env-taxa/bin:${params.conda_base}/envs/env-protein/bin"
     ${ind(classifyCmd(classifier, db_path, conf, task.cpus, 'passed', tax))}
     ${ind(classifyCmd(classifier, db_path, conf, task.cpus, 'failed', tax))}
+    ${ind(brackenCmd(classifier, db_path, 'passed', params.bracken))}
+    ${ind(brackenCmd(classifier, db_path, 'failed', params.bracken))}
     for f in *.out; do [ -e "\$f" ] && gzip -f "\$f"; done
     EOF
     bash cmd.sh
-    kraken_summary.py --report passed=passed.kreport --report failed=failed.kreport
+    extra=()
+    for s in passed failed; do for L in ${params.bracken.levels}; do
+        if [ -s "\$s.bracken_\$L.kreport" ]; then extra+=(--extra "bracken_\${L}_:\$s=\$s.bracken_\$L.kreport"); fi
+    done; done
+    kraken_summary.py --report passed=passed.kreport --report failed=failed.kreport "\${extra[@]}"
     write_metadata.py --stage classify --path '${p}' --parent '${parent}' --command-file cmd.sh \\
         --tool "${classifier}=\$(bash -c 'export PATH=\$PATH:${params.conda_base}/envs/env-taxa/bin:${params.conda_base}/envs/env-protein/bin; ${classifierVersion(classifier)}' 2>&1 | grep -v -i warn | head -1)" \\
         --param refdb=${refdb} --param db_path=${db_path} --param confidence=${conf ?: 'na'} --param taxonomy=${tax} \\
-        --inputs ${passed} ${failed} --outputs passed.kreport failed.kreport top_taxa.tsv results.tsv
+        --param bracken="\$(ls *.bracken_*.kreport > /dev/null 2>&1 && echo 'read_len ${params.bracken.read_len}, threshold ${params.bracken.threshold}, levels ${params.bracken.levels}' || echo none)" \\
+        --inputs ${passed} ${failed} --outputs passed.kreport failed.kreport top_taxa.tsv results.tsv \$(ls *.bracken_* 2> /dev/null)
     """
 }
 
@@ -447,7 +459,7 @@ def classifyCmd(clf, db, conf, t, s, tax) {
     if (clf == 'kraken2') {
         body = "kraken2 --db ${db} --threads ${t} --confidence ${conf ?: 0} --gzip-compressed --report ${s}.kreport --output ${s}.out ${s}.fastq.gz"
     } else if (clf == 'krakenuniq') {
-        body = "krakenuniq --db ${db} --threads ${t} --gzip-compressed --report-file ${s}.native_report --output ${s}.out ${s}.fastq.gz && " +
+        body = "krakenuniq --db ${db} --threads ${t} --preload-size ${params.krakenuniq_preload} --gzip-compressed --report-file ${s}.native_report --output ${s}.out ${s}.fastq.gz && " +
                "awk -F'\\t' '\$1 == \"C\" {print \$2 \"\\t\" \$3}' ${s}.out > ${s}.assign && ${kr} --assign ${s}.assign"
     } else if (clf == 'centrifuge') {
         body = "centrifuge -x ${db}/index -U ${s}.fastq.gz -p ${t} -S ${s}.out --report-file ${s}.native_report && " +
@@ -494,6 +506,20 @@ def classifyCmd(clf, db, conf, t, s, tax) {
     // '|| exit 1': inside if/else, a failed step of an && chain would otherwise not stop the script
     return "${n}\nif [ \"\$N\" -eq 0 ]; then printf '0.00\\t0\\t0\\tU\\t0\\tunclassified\\n' > ${s}.kreport; " +
            "else ${body} || { echo '${clf} failed on ${s}' >&2; exit 1; }; fi"
+}
+
+// Bracken re-estimates genus / species abundance from a Kraken2 report. Only for kraken2, only when the
+// database has k-mer distributions for the read length; a level with no taxon above the threshold is skipped.
+def brackenCmd(clf, db, s, b) {
+    if (clf != 'kraken2') return ''
+    def r = b.read_len
+    def t = b.threshold
+    return "if [ -s ${db}/database${r}mers.kmer_distrib ] && awk -F'\\t' '\$4 != \"U\" && \$2 > 0 {f = 1} END {exit !f}' ${s}.kreport; then\n" +
+           "  for L in ${b.levels}; do\n" +
+           "    bracken -d ${db} -i ${s}.kreport -o ${s}.bracken_\$L.tsv -w ${s}.bracken_\$L.kreport -r ${r} -l \$L -t ${t} > ${s}.bracken_\$L.log 2>&1 \\\n" +
+           "      || { echo \"bracken \$L skipped on ${s} (see ${s}.bracken_\$L.log)\" >&2; rm -f ${s}.bracken_\$L.tsv ${s}.bracken_\$L.kreport; }\n" +
+           "  done\n" +
+           "fi"
 }
 
 def classifierVersion(clf) {

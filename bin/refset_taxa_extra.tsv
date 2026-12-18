@@ -3,7 +3,9 @@
 # pass or fail, 7/10 FAST5 files; ~/tmp/holes_check) that is not already in bin/refset_taxa.tsv.
 # Homo and Escherichia go to the contaminant panel instead. Rule applied 2026-12-13.
 # Paracoccus is given as taxid 265: the name also matches a scale-insect genus, which NCBI datasets refuses.
-# Provisional: re-check against the core_nt broad first pass before freezing refset.
+# Checked 2026-12-14 against core_nt (megablast, 5,000 length-stratified reads; docs/refset_v2_core_nt_check.pdf):
+# every genus below is >= 0.5% of BLAST-classified reads too, except the two commented out, which only Kraken2
+# reports (core_nt 0.39% and 0.28%). Fungi found by core_nt are in bin/refset_taxa_fungi.tsv. Frozen for refset_v2.
 bacteria	Cobetia
 bacteria	Salinicola
 bacteria	Okibacterium
@@ -16,7 +18,7 @@ bacteria	Mesoflavibacter
 bacteria	Halomonas
 bacteria	Zunongwangia
 bacteria	Pseudomonas
-bacteria	Alloalcanivorax
+# bacteria	Alloalcanivorax   dropped 2026-12-14: Kraken2 only (0.73%), core_nt 0.28%
 bacteria	Microbacterium
 bacteria	Curtobacterium
-bacteria	Streptomyces
+# bacteria	Streptomyces   dropped 2026-12-14: Kraken2 only (0.85%), core_nt 0.39%

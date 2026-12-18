@@ -13,14 +13,18 @@
 #   pluspfp_16gb   Kraken2 PlusPFP capped at 16 GB (Standard + protozoa, fungi, plants incl. green algae)
 #   core_nt        NCBI core_nt BLAST database (the lab protocol's "nucleotide database"; 263 GB, not in "all")
 #   standard_greenalgae  Kraken2 Standard UNCAPPED + green-algal genomes and organelles (built here; not in "all")
+#   refset_v2      data-driven reference set (docs/refset_v2_core_nt_check.pdf): refset + refset_taxa_extra.tsv
+#                  bacteria + refset_taxa_fungi.tsv fungi, every classifier and search tool (not in "all")
+#   refset_v2_nohost  the same without the host group
 # plus host_ref ulva_refset: all Ulva genomes of the reference set as one host reference for host_map.
 # Panels (docs/phase1_tool_refdb_gaps.pdf), in $FYP_DB/panels/ (not in "all"):
 #   organelles     every Chlorophyta plastid + mitochondrial genome in GenBank, with CDS proteins (R1)
 #   contaminants   human GRCh38, phiX174, lambda, E. coli K-12 MG1655, UniVec (R6)
 #   extra_bacteria NCBI reference genomes for bin/refset_taxa_extra.tsv -> $FYP_DB/refset_genomes_extra (R2)
+#   fungi          NCBI reference genomes for bin/refset_taxa_fungi.tsv -> $FYP_DB/refset_genomes_fungi
 #   gaps           organelles + contaminants + extra_bacteria + standard_greenalgae, in that order
 #
-# Usage: bin/download_databases.sh <refset|refset_nohost|host_ref|kraken2|core_nt|all|organelles|contaminants|extra_bacteria|standard_greenalgae|gaps> [taxa.tsv]
+# Usage: bin/download_databases.sh <refset|refset_nohost|host_ref|kraken2|core_nt|all|organelles|contaminants|extra_bacteria|fungi|refset_v2|refset_v2_nohost|standard_greenalgae|gaps> [taxa.tsv]
 #   Every step skips what is finished; rerun to resume. Each database gets SOURCE.txt.
 #   To run it detached (keeps going after the SSH session closes):
 #     setsid nohup bin/download_databases.sh all > ~/dna_data/FYP/databases/download.log 2>&1 < /dev/null &
@@ -38,8 +42,8 @@ THREADS="${THREADS:-16}"
 mkdir -p "$R" "$TMPDIR"
 log() { printf '[%(%F %H:%M:%S)T] %s\n' -1 "$*"; }
 
-TARGETS='refset|refset_nohost|host_ref|kraken2|core_nt|all|organelles|contaminants|extra_bacteria|standard_greenalgae|gaps'
-if [[ ! "${1:-}" =~ ^($TARGETS)$ ]]; then sed -n '2,29p' "$0"; exit 2; fi   # usage error: never retried
+TARGETS='refset|refset_nohost|host_ref|kraken2|core_nt|all|organelles|contaminants|extra_bacteria|fungi|refset_v2|refset_v2_nohost|standard_greenalgae|gaps'
+if [[ ! "${1:-}" =~ ^($TARGETS)$ ]]; then sed -n '2,33p' "$0"; exit 2; fi   # usage error: never retried
 
 # Outer run: hold the per-target lock and restart the real run (FYP_INNER=1) until it succeeds.
 if [[ -z "${FYP_INNER:-}" ]]; then
@@ -85,19 +89,33 @@ fetch_refset() {   # fetch_refset [TAXA.tsv] [OUTDIR]: NCBI reference genomes + 
   : > "$S/refset.tsv.part"
   while IFS=$'\t' read -r group taxon; do
     [[ -z "$group" || "$group" == \#* ]] && continue
-    local z="$S/zips/$(echo "$taxon" | tr ' ' '_').zip" d acc tx
+    local name; name="$(echo "$taxon" | tr ' ' '_')"
+    local z="$S/zips/$name.dehydrated.zip" bag="$S/zips/$name" d acc tx try
     log "$group: $taxon"
-    local try
-    for try in 1 2 3 4 5; do   # NCBI sometimes sends a broken zip: check it, retry
-      [[ -s "$z" ]] && unzip -tq "$z" > /dev/null 2>&1 && break
-      rm -f "$z"
-      "$A/datasets" download genome taxon "$taxon" --reference --include genome,protein --filename "$z" > /dev/null 2>&1 || true
-      unzip -tq "$z" > /dev/null 2>&1 && break
-      log "  download of $taxon failed (try $try/5); retrying in 60 s"; sleep 60
-    done
-    unzip -tq "$z" > /dev/null 2>&1 || { log "  giving up on $taxon"; exit 1; }
-    rm -rf "$TMPDIR/ds" && unzip -oq "$z" -d "$TMPDIR/ds"
-    for d in "$TMPDIR"/ds/ncbi_dataset/data/GC*; do
+    # Dehydrated package (small zip with a fetch list) + rehydrate (file-by-file, resumable). A single large
+    # zip kept failing on NCBI (connection drops mid-download), so big genera never finished.
+    if [[ ! -e "$bag/.rehydrated" ]]; then
+      for try in 1 2 3 4 5; do
+        [[ -s "$z" ]] && unzip -tq "$z" > /dev/null 2>&1 && break
+        rm -f "$z"
+        "$A/datasets" download genome taxon "$taxon" --reference --include genome,protein --dehydrated \
+          --filename "$z" > /dev/null 2>&1 || true
+        unzip -tq "$z" > /dev/null 2>&1 && break
+        log "  dehydrated download of $taxon failed (try $try/5); retrying in 60 s"; sleep 60
+      done
+      unzip -tq "$z" > /dev/null 2>&1 || { log "  giving up on $taxon"; exit 1; }
+      [[ -s "$bag/ncbi_dataset/fetch.txt" ]] || unzip -oq "$z" -d "$bag"
+      log "  rehydrating $(wc -l < "$bag/ncbi_dataset/fetch.txt") files"
+      for try in $(seq 1 10); do
+        "$A/datasets" rehydrate --directory "$bag" --max-workers 10 --no-progressbar > "$bag/rehydrate.log" 2>&1 && break
+        log "  rehydrate of $taxon failed (try $try/10); retrying in 60 s"; sleep 60
+      done
+      # rehydrate --list always lists every file, so check fetch.txt paths on disk instead
+      local miss; miss="$(cut -f3 "$bag/ncbi_dataset/fetch.txt" | tr -d '\r' | while read -r f; do [[ -s "$bag/ncbi_dataset/$f" ]] || echo "$f"; done | wc -l)"
+      (( miss == 0 )) || { log "  rehydrate of $taxon incomplete ($miss files missing); giving up"; exit 1; }
+      touch "$bag/.rehydrated"
+    fi
+    for d in "$bag"/ncbi_dataset/data/GC*; do
       [[ -d "$d" ]] || continue
       acc="$(basename "$d")"
       cat "$d"/*.fna > "$S/genomes/$acc.fna"
@@ -110,8 +128,10 @@ fetch_refset() {   # fetch_refset [TAXA.tsv] [OUTDIR]: NCBI reference genomes + 
   echo "NCBI datasets reference genomes for $taxa, $(date -u +%F)" > "$S/SOURCE.txt"
 }
 
-build_refdb() {    # build_refdb LEVEL REFSET_TSV: every classifier + the labelled search databases
-  local level="$1" tsv="$2" S="$DB/refset_genomes" out="$R/$1" args=() g
+build_refdb() {    # build_refdb LEVEL REFSET_TSV [GENOME_DIR]: every classifier + the labelled search databases
+  local level="$1" tsv="$2" S="${3:-$DB/refset_genomes}" out="$R/$1" args=() g
+  # refset.tsv is copied last, so it marks a finished build: skip it on a rerun (restart loop)
+  [[ -s "$out/refset.tsv" ]] && cmp -s "$tsv" "$out/refset.tsv" && { log "$level exists"; return; }
   log "$level: $(wc -l < "$tsv") genomes -> every classifier"
   "$REPO/bin/build_classifier_dbs.sh" --refset "$tsv" --genomes "$S/genomes" --proteins "$S/proteins" \
     --taxonomy "$DB/taxonomy" --out "$out" --threads "$THREADS"
@@ -197,6 +217,58 @@ contaminants() {   # human, phiX, lambda, E. coli K-12, UniVec; table: accession
 }
 
 extra_bacteria() { fetch_refset "${1:-$REPO/bin/refset_taxa_extra.tsv}" "$DB/refset_genomes_extra"; }
+fungi() { fetch_refset "${1:-$REPO/bin/refset_taxa_fungi.tsv}" "$DB/refset_genomes_fungi"; }
+
+# refset_v2 genome set: every taxon now listed in refset_taxa.tsv, refset_taxa_extra.tsv and refset_taxa_fungi.tsv,
+# taken from the three download folders by symlink. A taxon commented out of a list (e.g. Streptomyces, dropped
+# 2026-12-14) is left out even though its genomes are still on disk: membership comes from each taxon's zip.
+# A taxon listed in refset_v2_keep.tsv keeps only the accessions given there (Fusarium, to limit RAM).
+refset_v2_genomes() {
+  local out="$DB/refset_v2_genomes" pair list src group taxon z
+  [[ -s "$out/refset.tsv" ]] && { log "refset_v2 genome set exists ($(wc -l < "$out/refset.tsv"))"; return; }
+  fetch_refset; extra_bacteria; fungi
+  rm -rf "$out"; mkdir -p "$out/genomes" "$out/proteins"
+  : > "$out/accessions.part"
+  for pair in "$REPO/bin/refset_taxa.tsv:$DB/refset_genomes" "$REPO/bin/refset_taxa_extra.tsv:$DB/refset_genomes_extra" \
+              "$REPO/bin/refset_taxa_fungi.tsv:$DB/refset_genomes_fungi"; do
+    list="${pair%%:*}" src="${pair#*:}"
+    while IFS=$'\t' read -r group taxon; do
+      [[ -z "$group" || "$group" == \#* ]] && continue
+      z="$src/zips/$(echo "$taxon" | tr ' ' '_')"
+      # full zip (older downloads) or rehydrated folder (dehydrated downloads): list its accessions
+      if [[ -s "$z.zip" ]]; then unzip -Z1 "$z.zip"
+      elif [[ -e "$z/.rehydrated" ]]; then cut -f3 "$z/ncbi_dataset/fetch.txt" | sed 's|^|ncbi_dataset/|'
+      else log "refset_v2: missing $z.zip or $z/.rehydrated"; exit 1; fi | \
+        sed -n 's|^ncbi_dataset/data/\(GC[AF]_[0-9]*\.[0-9]*\)/.*|\1|p' | sort -u | \
+        awk -F'\t' -v t="$taxon" 'NR == FNR { if ($1 == t) { lim = 1; ok[$2] = 1 } next } !lim || ($1 in ok)' \
+          "$REPO/bin/refset_v2_keep.tsv" - | \
+        awk -v s="$src" -v t="$taxon" '{print $1 "\t" s "\t" t}' >> "$out/accessions.part"
+    done < "$list"
+  done
+  # refset.tsv rows (name group taxid accession) of the kept accessions, first source wins
+  : > "$out/refset.tsv.part"
+  for src in "$DB/refset_genomes" "$DB/refset_genomes_extra" "$DB/refset_genomes_fungi"; do
+    awk -F'\t' -v s="$src" 'NR == FNR { if ($2 == s && !($1 in keep)) keep[$1] = 1; next } ($1 in keep)' \
+      "$out/accessions.part" "$src/refset.tsv" >> "$out/refset.tsv.part"
+  done
+  awk -F'\t' '!seen[$1]++' "$out/refset.tsv.part" > "$out/refset.tsv.dedup"
+  while IFS=$'\t' read -r acc _ _ _; do
+    for src in "$DB/refset_genomes" "$DB/refset_genomes_extra" "$DB/refset_genomes_fungi"; do
+      if [[ -s "$src/genomes/$acc.fna" ]]; then
+        ln -sf "$src/genomes/$acc.fna" "$out/genomes/$acc.fna"
+        if [[ -s "$src/proteins/$acc.faa" ]]; then ln -sf "$src/proteins/$acc.faa" "$out/proteins/$acc.faa"; fi
+        break
+      fi
+    done
+  done < "$out/refset.tsv.dedup"
+  awk -F'\t' '$2 != "host"' "$out/refset.tsv.dedup" > "$out/refset_nohost.tsv"
+  rm -f "$out/refset.tsv.part"; mv "$out/accessions.part" "$out/accessions.tsv"
+  echo "refset_v2 = refset_taxa.tsv + refset_taxa_extra.tsv + refset_taxa_fungi.tsv (listed taxa only), merged $(date -u +%F); see docs/refset_v2_core_nt_check.pdf" > "$out/SOURCE.txt"
+  mv "$out/refset.tsv.dedup" "$out/refset.tsv"
+  log "refset_v2 genome set: $(wc -l < "$out/refset.tsv") genomes ($(cut -f2 "$out/refset.tsv" | sort | uniq -c | tr -s ' ' | paste -sd,))"
+}
+refset_v2() { refset_v2_genomes; build_refdb refset_v2 "$DB/refset_v2_genomes/refset.tsv" "$DB/refset_v2_genomes"; }
+refset_v2_nohost() { refset_v2_genomes; build_refdb refset_v2_nohost "$DB/refset_v2_genomes/refset_nohost.tsv" "$DB/refset_v2_genomes"; }
 
 standard_greenalgae() {   # Kraken2 Standard, no size cap, + Chlorophyta genomes (all GenBank/RefSeq levels) + organelles
   local d="$R/standard_greenalgae/kraken2" K="$BASE/envs/env-classify/bin/k2" lib
@@ -230,9 +302,10 @@ case "${1:-}" in
   kraken2) kraken2 ;;
   core_nt) core_nt ;;
   organelles|contaminants|standard_greenalgae) "$1" ;;
-  extra_bacteria) extra_bacteria "${2:-}" ;;
+  extra_bacteria|fungi) "$1" "${2:-}" ;;
+  refset_v2|refset_v2_nohost) "$1" ;;
   gaps) organelles; contaminants; extra_bacteria "${2:-}"; standard_greenalgae ;;
   all) kraken2; fetch_refset "${2:-}"; host_ref "${2:-}"; refset "${2:-}"; refset_nohost "${2:-}" ;;
-  *) sed -n '2,29p' "$0"; exit 2 ;;
+  *) sed -n '2,33p' "$0"; exit 2 ;;
 esac
 log "finished: $1"

@@ -1,0 +1,331 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{booktabs,longtable,tabularx,array}
+\usepackage{xcolor,listings,enumitem,titlesec,fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\usepackage{tcolorbox}
+\definecolor{acc}{HTML}{1F5F8B}
+\definecolor{codebg}{HTML}{F4F6F8}
+\definecolor{good}{HTML}{E5F4E4}
+\definecolor{warn}{HTML}{F9EEDA}
+\definecolor{bad}{HTML}{F8E1E1}
+\titleformat{\section}{\large\bfseries\color{acc}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\setlength{\parskip}{0.45em}\setlength{\parindent}{0pt}\setlength{\emergencystretch}{3em}
+\setlist{itemsep=0.15em,topsep=0.25em}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},frame=single,rulecolor=\color{codebg},
+  breaklines=true,breakatwhitespace=false,columns=fullflexible,keepspaces=true,showstringspaces=false,
+  xleftmargin=0.3em,xrightmargin=0.3em,aboveskip=0.5em,belowskip=0.6em,upquote=true,
+  literate={-}{{\char45}}1}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}\renewcommand{\arraystretch}{1.2}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize Storing the Phase 1 datasets in PostgreSQL}\fancyfoot[R]{\footnotesize\thepage}
+\newtcolorbox{keypoint}{colback=good,colframe=good,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{caution}{colback=warn,colframe=warn,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+\begin{document}
+
+{\LARGE\bfseries\color{acc} Storing the research datasets in PostgreSQL}\\[0.3em]
+{\large Inputs, pipeline results and compositions in one database, ready for modelling}\\[0.2em]
+{\small e21-4yp Computational Modelling of Bias in Nanopore DNA Sequencing \textbullet{} 18 December 2026}
+
+\vspace{0.6em}
+\begin{keypoint}
+\textbf{Summary.}
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{No sudo needed.} PostgreSQL 18 installs from conda-forge into its own environment and runs as
+  your user, with its data in \texttt{\textasciitilde/dna\_data/FYP/postgres}. It listens only on the server
+  itself and requires a password.
+\item \textbf{Two files in the repository do the work:} \texttt{db/schema.sql} creates the tables and views,
+  and \texttt{bin/load\_postgres.py} loads the whole \texttt{outputs/} tree. Loading again replaces each folder's
+  rows, so nothing is counted twice.
+\item \textbf{The database keeps tables, not raw files.} FAST5, FASTQ and BAM files stay on disk; the database
+  stores their path, size and md5, plus every per-read value, metric and composition the pipeline produced.
+\item \textbf{Two views are made for modelling:} \texttt{v\_read\_features} (every read, its QC outcome, signal
+  metadata and pipeline settings) and \texttt{v\_composition} (taxon counts per read set with the pipeline settings).
+\item \textbf{Tested on 18 December} on this server with the pipeline's test outputs (187 folders, about 400,000
+  rows): install, start, schema, load, reload, queries, a clr transform in Python, backup and restore, and a
+  read-only account all worked. The full Week 2 run will need about 1.5--2 GB.
+\end{enumerate}
+\end{keypoint}
+
+\section{What goes into the database}
+\begin{tabularx}{\linewidth}{@{}L{3.6cm}YL{2.9cm}@{}}
+\toprule
+\textbf{Data} & \textbf{Comes from} & \textbf{Table}\\\midrule
+\multicolumn{3}{@{}l}{\textit{Inputs}}\\
+FAST5 files & \texttt{\_shared/inventory/inventory.csv}: flow cell, kit, read count, size, path & \texttt{fast5\_file}\\
+Raw reads & \texttt{\_shared/inventory/raw\_reads.tsv.gz}: channel, mux, start time, duration, end reason & \texttt{raw\_read}\\
+Reference databases & content, source URL, date, size (from \texttt{databases/README.md}) & \texttt{reference\_db}\\\midrule
+\multicolumn{3}{@{}l}{\textit{Pipeline}}\\
+Runs & \texttt{\_runs/*/run\_info.yaml} and \texttt{trace.tsv}: git commit, start/end, task counts & \texttt{run}\\
+Every output folder & \texttt{metadata.json}: settings (one column per factor), tool versions, command, output md5s & \texttt{node}\\
+Every metric & \texttt{results.tsv} of every folder & \texttt{metric}\\\midrule
+\multicolumn{3}{@{}l}{\textit{Per read}}\\
+Basecalled reads & \texttt{reads\_table.tsv.gz} of basecall folders: length, mean Q, GC & \texttt{basecall\_read}\\
+QC outcome & \texttt{reads\_table.tsv.gz} of QC folders: length, Q, GC after trimming, passed / failed / artefact & \texttt{qc\_read}\\
+Host mapping & \texttt{host\_reads.tsv.gz}: mapped, MAPQ, reference & \texttt{host\_read}\\
+Kraken2 calls & \texttt{<read\_set>.out.gz}: classified, taxid & \texttt{read\_taxon}\\
+BLAST best hits & \texttt{best\_hits.tsv}: group, subject, score & \texttt{blast\_hit}\\\midrule
+\multicolumn{3}{@{}l}{\textit{Compositions}}\\
+Taxon counts & Kraken-style reports (every classifier), Bracken genus/species, BLAST groups & \texttt{composition}\\
+\bottomrule
+\end{tabularx}
+
+\textbf{What stays on disk:} FAST5, FASTQ and BAM files. They are large, never queried row by row, and already
+have stable paths; \texttt{node.outputs} records each file's size and md5 so you can check it still matches.
+
+\section{Install PostgreSQL (once, about 5 minutes)}
+\begin{lstlisting}
+conda create -y -n env-db -c conda-forge --override-channels 'postgresql=18' 'psycopg>=3' pandas pyarrow
+conda activate env-db
+postgres --version          # PostgreSQL 18.7 when tested
+\end{lstlisting}
+Afterwards run \texttt{./setup.sh --export} in the repository so \texttt{env-db} is in the lock files with the other 15
+environments.
+
+\section{Create the database server (once)}
+\subsection*{Folders and password}
+\begin{lstlisting}
+PG=~/dna_data/FYP/postgres
+mkdir -p $PG/sock $PG/backups $PG/logs
+chmod 700 $PG/sock
+read -s -p 'Choose a database password: ' PW; echo
+\end{lstlisting}
+
+\subsection*{Initialise the data folder}
+\begin{lstlisting}
+initdb -D $PG/data -U induwara --auth=scram-sha-256 --pwfile=<(echo "$PW") -E UTF8 --locale=C.UTF-8
+\end{lstlisting}
+
+\subsection*{Settings}
+Port 55432 avoids the default 5432 in case anyone else on the server runs PostgreSQL. Memory is set for a
+shared server: 4 GB of buffers is plenty for a database of a few GB.
+\begin{lstlisting}
+cat >> $PG/data/postgresql.conf <<EOF
+listen_addresses = 'localhost'        # never reachable from the network
+port = 55432
+unix_socket_directories = '$PG/sock'
+unix_socket_permissions = 0700        # only your account can use the socket
+shared_buffers = 4GB
+work_mem = 256MB
+maintenance_work_mem = 2GB
+effective_cache_size = 64GB
+max_connections = 30
+EOF
+\end{lstlisting}
+
+\subsection*{Start it}
+\begin{lstlisting}
+pg_ctl -D $PG/data -l $PG/logs/postgres.log start
+pg_ctl -D $PG/data status
+\end{lstlisting}
+
+\subsection*{Connection files, so no command needs a password}
+\begin{lstlisting}
+cat > ~/.pg_service.conf <<EOF
+[fyp]
+host=$HOME/dna_data/FYP/postgres/sock
+port=55432
+dbname=fyp
+user=induwara
+EOF
+echo "*:55432:*:induwara:$PW" >> ~/.pgpass
+chmod 600 ~/.pgpass
+unset PW
+\end{lstlisting}
+From now on \texttt{psql service=fyp} and \texttt{psycopg.connect("service=fyp")} connect without
+asking. The password is stored only in \texttt{\textasciitilde/.pgpass}, which only you can read.
+
+\subsection*{Create the database and its tables}
+\begin{lstlisting}
+createdb -h $PG/sock -p 55432 -U induwara fyp
+cd ~/e21-4yp-Computational-Modelling-of-Bias-in-Nanopore-DNA-Sequencing
+PGOPTIONS='-c client_min_messages=warning' psql service=fyp -q -v ON_ERROR_STOP=1 -f db/schema.sql
+\end{lstlisting}
+\texttt{schema.sql} is safe to run again: it creates only what is missing and refreshes the views.
+
+\section{The schema}
+All tables are in the schema \texttt{fyp}. The key that joins most of them is \texttt{combo\_id}, the id of one
+output folder (one combination of pipeline settings); \texttt{read\_id} joins per-read tables to
+\texttt{raw\_read}.
+
+\begin{lstlisting}
+fast5_file 1--* raw_read(read_id) *--------------------------------+
+                                                                   | read_id
+run            node(combo_id, path, stage, parent_path, basecaller, model, trim, qfilter,
+                    minq, keep, minlen, analysis, aligner, host_ref, classifier, refdb, ...)
+                 |  1--* metric(read_set, metric, value_num, value_text)
+                 |  1--* basecall_read(read_id, length, mean_q, gc)          stage = basecall
+                 |  1--* qc_read(read_id, length, mean_q, gc, qc_class)      stage = qc
+                 |  1--* host_read(read_set, read_id, mapped, mapq, ref)     stage = host_map
+                 |  1--* read_taxon(read_set, read_id, classified, taxid)    classify, kraken2
+                 |  1--* blast_hit(read_set, read_id, grp, subject, score)   blast
+                 |  1--* composition(read_set, source, rank, taxid, name, reads, total_reads, frac)
+reference_db(refdb)  <-- node.refdb
+\end{lstlisting}
+
+\textbf{Design choices.}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{One column per factor} in \texttt{node} (typed: \texttt{minq} is a number), plus the full factor set
+  as JSON in \texttt{node.factors}, so a factor added to the pipeline later is still stored even before it gets a column.
+\item \textbf{Folder hierarchy is kept} through \texttt{parent\_path}: a classify leaf's parent is its QC folder,
+  whose parent is the trim folder, then the basecall folder.
+\item \textbf{Compositions are stored as counts}, with \texttt{total\_reads} (all reads given to the classifier,
+  classified or not). Fractions are derived (\texttt{frac}); counts are what compositional methods need.
+\item \textbf{\texttt{ON DELETE CASCADE}} from \texttt{node}: deleting a folder's row removes all its rows,
+  which is how the loader replaces a folder cleanly.
+\end{itemize}
+
+\section{Load the pipeline outputs}
+After each pipeline run (for Week 2: once \texttt{outputs/\_runs/WEEK2\_DONE} exists):
+\begin{lstlisting}
+conda activate env-db
+cd ~/e21-4yp-Computational-Modelling-of-Bias-in-Nanopore-DNA-Sequencing
+python bin/load_postgres.py --outdir ~/dna_data/FYP/outputs
+\end{lstlisting}
+It prints the rows loaded per table. On the test outputs it took 9 seconds for 187 folders; expect a few
+minutes for Week 2. \texttt{--skip-read-tables} loads only folders, metrics and compositions.
+
+\textbf{Check the load:}
+\begin{lstlisting}
+psql service=fyp -c "select stage, count(*) from fyp.node group by 1 order by 1"
+psql service=fyp -c "select source, rank, count(*) from fyp.composition group by 1, 2 order by 1, 2"
+\end{lstlisting}
+
+\begin{caution}
+\textbf{Run the loader when no pipeline run is writing to \texttt{outputs/}.} It reads whatever is on disk; a
+folder still being written may load half-finished. Loading again later fixes it.
+\end{caution}
+
+\section{Use it for modelling}
+\subsection*{SQL: the QC filter as a classification problem}
+Every read of every QC folder, with what happened to it and its raw-signal context:
+\begin{lstlisting}
+SELECT basecaller, model, trim, minq, minlen, qc_class, length, mean_q, gc,
+       channel, mux, start_time_s, duration_s, end_reason
+FROM fyp.v_read_features
+WHERE qfilter = 'meanerr' AND minq = 9;
+\end{lstlisting}
+
+\subsection*{SQL: genus counts for a set of pipelines}
+\begin{lstlisting}
+SELECT combo_id, basecaller, model, minq, read_set, name AS genus, reads, total_reads
+FROM fyp.v_composition
+WHERE source = 'bracken_G' AND refdb = 'refset_v2';
+\end{lstlisting}
+\texttt{source} is \texttt{kraken} (raw clade counts at ranks D--S, plus \texttt{U} = unclassified),
+\texttt{bracken\_G} / \texttt{bracken\_S} (Bracken re-estimates), or \texttt{blast} (best-hit group per read).
+
+\subsection*{Python: a composition matrix with a clr transform}
+\begin{lstlisting}
+import numpy as np, pandas as pd, psycopg
+
+def query(sql, params=None):
+    with psycopg.connect("service=fyp") as conn, conn.cursor() as cur:
+        cur.execute(sql, params)
+        return pd.DataFrame(cur.fetchall(), columns=[d.name for d in cur.description])
+
+df = query("""SELECT combo_id, basecaller, model, minq, read_set, name, reads
+              FROM fyp.v_composition WHERE source = 'kraken' AND rank = 'G'""")
+X = df.pivot_table(index=["combo_id", "basecaller", "model", "minq", "read_set"],
+                   columns="name", values="reads", fill_value=0)
+logx = np.log(X + 0.5)                       # pseudocount for zeros
+clr = logx.sub(logx.mean(axis=1), axis=0)    # centred log-ratio, one row per read set
+\end{lstlisting}
+The \texttt{query} helper uses a cursor rather than \texttt{pd.read\_sql}, which warns when given a plain
+psycopg connection. The index columns carry the pipeline settings, so \texttt{clr} can be joined to any factor.
+
+\section{Running it day to day}
+\begin{tabularx}{\linewidth}{@{}L{3.4cm}Y@{}}
+\toprule
+\textbf{Task} & \textbf{Command (with \texttt{PG=\textasciitilde/dna\_data/FYP/postgres}, env-db active)}\\\midrule
+Status & \texttt{pg\_ctl -D \$PG/data status}\\
+Stop / start & \texttt{pg\_ctl -D \$PG/data stop} \quad / \quad \texttt{pg\_ctl -D \$PG/data -l \$PG/logs/postgres.log start}\\
+Open a SQL prompt & \texttt{psql service=fyp}\\
+Database size & \texttt{psql service=fyp -c "select pg\_size\_pretty(pg\_database\_size('fyp'))"}\\
+\bottomrule
+\end{tabularx}
+
+\subsection*{Start again after a server reboot}
+The server has been up for 60 days, but a reboot stops PostgreSQL. A user systemd service would stop when you
+log out (``linger'' is off for your account and needs an administrator), so use cron, which needs no admin rights:
+\begin{lstlisting}
+crontab -e
+# add this line:
+@reboot $HOME/anaconda3/envs/env-db/bin/pg_ctl -D $HOME/dna_data/FYP/postgres/data -l $HOME/dna_data/FYP/postgres/logs/postgres.log start
+\end{lstlisting}
+
+\subsection*{Backups}
+The database can always be rebuilt from \texttt{outputs/} with the loader, but a dump is faster and keeps
+anything you add by hand. A compressed dump of the test database was 12 MB.
+\begin{lstlisting}
+pg_dump service=fyp -Fc -f $PG/backups/fyp_$(date +%F).dump
+# weekly, Sunday 02:00 (crontab -e):
+0 2 * * 0 $HOME/anaconda3/envs/env-db/bin/pg_dump service=fyp -Fc -f $HOME/dna_data/FYP/postgres/backups/fyp_$(date +\%F).dump
+\end{lstlisting}
+Restore into a fresh database:
+\begin{lstlisting}
+createdb -h $PG/sock -p 55432 -U induwara fyp_restore
+pg_restore -h $PG/sock -p 55432 -U induwara -d fyp_restore $PG/backups/fyp_2026-12-20.dump
+\end{lstlisting}
+Note that \texttt{\%} must be written \texttt{\textbackslash\%} inside a crontab line. Backups live on the same
+disk as the data: copy important dumps off the server too.
+
+\section{Sharing with the team, safely}
+This is a shared server (5 login sessions when checked). The setup above already limits access: the socket is
+private to your account, the server listens only on \texttt{localhost}, and every login needs a password.
+
+\textbf{A read-only account for teammates:}
+\begin{lstlisting}
+psql service=fyp <<'EOF'
+CREATE ROLE fyp_reader LOGIN PASSWORD 'choose-a-different-password';
+GRANT CONNECT ON DATABASE fyp TO fyp_reader;
+GRANT USAGE ON SCHEMA fyp TO fyp_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA fyp TO fyp_reader;
+ALTER DEFAULT PRIVILEGES IN SCHEMA fyp GRANT SELECT ON TABLES TO fyp_reader;
+EOF
+\end{lstlisting}
+In testing, this account could read the views but got ``permission denied'' when trying to delete.
+
+\textbf{From a teammate's laptop}, through SSH (the database port is never opened to the network):
+\begin{lstlisting}
+ssh -N -L 55432:localhost:55432 <user>@<server>      # leave running
+psql -h localhost -p 55432 -U fyp_reader -d fyp      # in another terminal
+\end{lstlisting}
+
+\section{Troubleshooting}
+\begin{tabularx}{\linewidth}{@{}L{5.2cm}Y@{}}
+\toprule
+\textbf{Message} & \textbf{Fix}\\\midrule
+\texttt{connection to server on socket ... failed: No such file or directory} & The server is not running:
+  \texttt{pg\_ctl ... start}, then check \texttt{\$PG/logs/postgres.log}.\\
+\texttt{password authentication failed} & The line in \texttt{\textasciitilde/.pgpass} is wrong, or its
+  permissions are not 600.\\
+\texttt{definition of service "fyp" not found} & \texttt{\textasciitilde/.pg\_service.conf} is missing or not
+  readable.\\
+\texttt{could not bind ... Address already in use} & Another server uses port 55432: pick another port in
+  \texttt{postgresql.conf} and \texttt{\textasciitilde/.pg\_service.conf}.\\
+\texttt{psql: ... database "x" does not exist} with \texttt{service=fyp -d x} & A service string and
+  \texttt{-d} do not combine; use \texttt{-h -p -U -d} instead.\\
+Loader stops with a duplicate-key error & Two folders share a \texttt{combo\_id}; report it, the pipeline
+  should make them unique.\\
+\bottomrule
+\end{tabularx}
+
+\section{Files}
+\begin{tabularx}{\linewidth}{@{}L{5cm}Y@{}}
+\toprule
+\texttt{db/schema.sql} & tables, indexes, views, reference-database rows\\
+\texttt{bin/load\_postgres.py} & loads an outputs tree (uses the parsers in \texttt{bin/collect\_compositions.py})\\
+\texttt{\textasciitilde/dna\_data/FYP/postgres/} & \texttt{data/} (the database), \texttt{sock/},
+  \texttt{logs/}, \texttt{backups/}\\
+\texttt{\textasciitilde/.pg\_service.conf}, \texttt{\textasciitilde/.pgpass} & connection settings and password\\
+\bottomrule
+\end{tabularx}
+
+\end{document}

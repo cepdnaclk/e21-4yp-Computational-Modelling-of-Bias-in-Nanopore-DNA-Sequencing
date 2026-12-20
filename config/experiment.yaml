@@ -24,7 +24,8 @@ fast5:
 threads: 16
 gpu_device: cuda:all
 taxonomy: /home/induwara/dna_data/FYP/databases/taxonomy     # NCBI taxdump used by every classifier summary
-host_taxid: "3118"     # genus Ulva: counted as "host" when BLAST hits are grouped by taxonomy (core_nt)
+host_taxid: "31441"    # family Solieriaceae (Kappaphycus, Eucheuma, ...): counted as "host" when BLAST hits are grouped by
+                       # taxonomy (core_nt, core_nt_host). Was 3118 (genus Ulva) until 2026-12-20; host_check showed the host is Kappaphycus.
 
 # Fixed settings: recorded in every metadata.json but not varied.
 qc_constants:
@@ -182,3 +183,9 @@ resources:
       root: /home/induwara/dna_data/FYP/databases/refdb/core_nt
       classifiers: []
       search: /home/induwara/dna_data/FYP/databases/refdb/core_nt/search/core_nt
+    core_nt_host:    # core_nt (unchanged) + candidate host sequences (Solieriaceae, Ulva, Caulerpa; nuclear + plastid +
+                     # mitochondrial) as one BLAST alias; bin/download_databases.sh core_nt_host, built 2026-12-20.
+                     # Registered only: not yet a level of factors.blast.refdb.
+      root: /home/induwara/dna_data/FYP/databases/refdb/core_nt_host
+      classifiers: []
+      search: /home/induwara/dna_data/FYP/databases/refdb/core_nt_host/search/core_nt_host

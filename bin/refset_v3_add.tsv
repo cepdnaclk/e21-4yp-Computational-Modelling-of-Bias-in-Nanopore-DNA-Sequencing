@@ -1,0 +1,12 @@
+# Nuclear genomes added in refset_v3 (2026-12-19): accession <tab> group <tab> taxid <tab> organism.
+# Downloaded and md5/length-verified by bin/host_check_rhodophyta.sh into $FYP_DB/host_candidates.
+# host = Solieriaceae (the sequenced host is Kappaphycus, host_check 2026-12-19); algae = relatives it could be confused with.
+GCA_002205965.3	host	38544	Kappaphycus alvarezii
+GCA_043790055.1	host	88410	Kappaphycus striatus
+GCA_054131385.1	host	305493	Eucheuma denticulatum
+GCA_982557675.1	host	88426	Meristiella gelidium
+GCA_032355985.1	host	31447	Sarcodiotheca gaudichaudii
+GCF_000350225.1	algae	2769	Chondrus crispus
+GCA_003194525.1	algae	448386	Gracilariopsis chorda
+GCA_061099435.1	algae	76317	Caulerpa racemosa
+GCA_046862455.1	algae	148947	Caulerpa lentillifera

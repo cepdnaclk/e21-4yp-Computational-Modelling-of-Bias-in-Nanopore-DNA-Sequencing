@@ -1,0 +1,245 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{booktabs,tabularx,array}
+\usepackage{xcolor,listings,enumitem,titlesec,fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tcolorbox}
+\definecolor{acc}{HTML}{1F5F8B}
+\definecolor{codebg}{HTML}{F4F6F8}
+\definecolor{good}{HTML}{E5F4E4}
+\definecolor{warn}{HTML}{F9EEDA}
+\definecolor{bad}{HTML}{F8E1E1}
+\titleformat{\section}{\large\bfseries\color{acc}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\setlength{\parskip}{0.45em}\setlength{\parindent}{0pt}\setlength{\emergencystretch}{3em}
+\setlist{itemsep=0.15em,topsep=0.25em}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},frame=single,rulecolor=\color{codebg},
+  breaklines=true,columns=fullflexible,keepspaces=true,showstringspaces=false,upquote=true,language=bash}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}\renewcommand{\arraystretch}{1.25}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize Why is the host fraction so low?}\fancyfoot[R]{\footnotesize\thepage}
+\newtcolorbox{keypoint}{colback=good,colframe=good,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{caution}{colback=warn,colframe=warn,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{problem}{colback=bad,colframe=bad,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+\begin{document}
+
+{\LARGE\bfseries\color{acc} Why is the host only $\sim$1.4\% of the reads?}\\[0.3em]
+{\large Possible reasons for the low \textit{Kappaphycus} fraction, the evidence for each, and how to test them}\\[0.2em]
+{\small e21-4yp Computational Modelling of Bias in Nanopore DNA Sequencing \textbullet{} 22 December 2026}
+
+\vspace{0.4em}
+\begin{keypoint}
+\textbf{Short answer.}
+\begin{itemize}[leftmargin=1.2em]
+\item The lab expects the host (\textit{Kappaphycus}, family Solieriaceae) to be the majority of the DNA.
+  Every method we have run puts it at \textbf{1.35--1.38\% of all reads} (Kraken2, every read classified),
+  with BLAST and direct mapping to the host genomes agreeing (Section~\ref{sec:numbers}).
+\item The host reads are \textbf{genuine}: 440 of 480 come from the nuclear genome, spread over 178
+  contigs, plus plastid (30) and mitochondrion (5), at the $\sim$94\% identity expected for an exact
+  species match with these reads. So host DNA is present, but rare.
+\item The low share is \textbf{not a database or software problem}. Five Solieriaceae genomes are in the
+  reference, and of 13{,}940 reads with no BLAST hit only \textbf{6} map to any host genome.
+\item The most likely causes are upstream of sequencing: \textbf{DNA extraction} (carrageenan-rich host
+  tissue lyses and purifies poorly; bacteria and fungi lyse well), \textbf{what the sampled material
+  actually contained} (epiphytes, surface biofilm, mould growth during storage), and \textbf{degraded
+  host DNA}. These must be tested in the lab (Section~\ref{sec:tests}).
+\item \textbf{Running BLAST on all reads will not raise the host share.} It removes sampling noise
+  and will land at about 1.4\%. Even the loosest test (any minimap2 alignment to a host genome) caps it
+  at \textbf{3.7\%} (Section~\ref{sec:blast}).
+\end{itemize}
+\end{keypoint}
+
+\section{What was measured}\label{sec:numbers}
+
+Sample: the lab FAST5 run (R9.4.1, LSK110). Reads were basecalled three ways (Guppy 6.2.1 hac,
+Dorado 0.9.6 hac and sup), trimmed or not (Porechop), then split into passed/failed by mean Q and
+length. Read-level detail below is from \textbf{Dorado hac, untrimmed}: 34{,}921 reads (all passed and
+failed reads; 719 artefact reads $>$50\,kb at Q$\approx$4 are set aside by the pipeline and are not
+classified).
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{L{5.6cm}rY}
+\toprule
+Method & Host share & Notes \\
+\midrule
+Kraken2, \texttt{refset\_v3}, every read & \textbf{1.35--1.38\%} of total & 477--492 reads per basecaller $\times$ trim; identical for all 10 filter combinations (filters only move reads between passed and failed) \\
+BLAST megablast, \texttt{core\_nt\_host}, 2{,}000-read samples & 1.0--1.9\% & Same centre; the spread is sampling noise ($\pm$0.3 points) \\
+BLAST megablast, \texttt{core\_nt\_host}, all reads & 1.4\% & 480 of 33{,}921 reads (34 of 35 chunks done; full run for all 6 read sets finishing tonight) \\
+minimap2 to 5 host genomes, MAPQ$\geq$20 and $\geq$50\% of read aligned & 0.9\% & Strict: 319 reads \\
+minimap2 to 5 host genomes, any alignment & 3.7\% & Loosest possible upper bound: 1{,}281 reads \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Host references in \texttt{refset\_v3} and \texttt{core\_nt\_host}: \textit{K.~alvarezii}
+(GCA\_002205965.3, 336\,Mb), \textit{K.~striatus} (GCA\_043790055.1, 208\,Mb), \textit{Eucheuma
+denticulatum} (GCA\_054131385.1, 249\,Mb), \textit{Meristiella gelidium} (GCA\_982557675.1, 182\,Mb),
+\textit{Sarcodiotheca gaudichaudii} (GCA\_032355985.1, 124\,Mb, fragmented), plus 12 Solieriaceae
+organelle sets.
+
+\subsection*{Where the other 98.6\% of reads go}
+Dorado hac, untrimmed, BLAST \texttt{core\_nt\_host} best hit (33{,}921 reads searched):
+
+\begin{center}\small
+\begin{tabular}{lrrrrrr}
+\toprule
+BLAST group & Reads & \% & Median length & Median Q & Median GC & Read covered by hit \\
+\midrule
+No hit & 13{,}946 & 39.9 & 319 & 7.8 & 47.8 & -- \\
+Bacteria & 13{,}413 & 38.4 & 384 & 11.9 & 60.6 & 90\% \\
+``Land plants'' (rice) & 3{,}700 & 10.6 & 285 & 10.3 & 39.6 & \textbf{46\%} \\
+Fungi & 2{,}166 & 6.2 & 417 & 12.3 & 49.8 & 77\% \\
+\textbf{Host} & \textbf{480} & \textbf{1.4} & 320 & 12.0 & 51.6 & 90\% \\
+Other eukaryotes & 189 & 0.5 & 8{,}338 & 4.1 & 42.8 & 2\% \\
+Viruses, other & 27 & 0.1 & & & & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Kraken2 (\texttt{refset\_v3}) gives the same picture: 40.9\% unclassified, 36.4\% bacteria
+(\textit{Salinicola}, \textit{Cobetia}, \textit{Okibacterium}, \textit{Paracoccus}), 11.2\% fungi
+(\textit{Stemphylium}, \textit{Alternaria}), 1.5\% host. Its 8.9\% ``other eukaryotes'' are
+brown-algae calls (\textit{Saccharina}, \textit{Ectocarpus}) on very low-quality reads (median Q~5.6);
+BLAST finds no brown-algal hit for them, so they are false positives.
+
+\section{Possible reasons, evidence and tests}\label{sec:tests}
+
+Ordered from most to least likely given the data. ``Lab'' tests need the wet lab or the lab's records;
+``Compute'' tests can be run here.
+
+\subsection{R1. DNA extraction under-recovers host DNA \hfill\textcolor{acc}{most likely}}
+\textbf{Idea.} \textit{Kappaphycus} is farmed for carrageenan; its thick, polysaccharide-rich cell walls
+lyse poorly, and carrageenan and polyphenols co-purify with DNA and inhibit enzymatic steps (end-repair,
+ligation in LSK110). Bacterial and fungal cells lyse readily with bead-beating kits. A kit built for
+microbes can therefore return mostly microbial DNA even from host-dominated tissue.\\
+\textbf{Evidence.} Bacteria + fungi are $\sim$45\% of reads and match references well; host reads are
+genuine but scarce; this pattern is what a lysis/purification bias would give.\\
+\textbf{Tests.}
+\begin{itemize}[leftmargin=1.2em]
+\item \emph{Lab:} record the exact extraction kit and lysis steps; check A260/230 (polysaccharide
+  carry-over) and Qubit vs NanoDrop concentration of the extract.
+\item \emph{Lab:} qPCR on the same extract: a host single-copy nuclear gene vs bacterial 16S rRNA gene.
+  If qPCR also shows host as a minority, the extract (not sequencing) is the cause.
+\item \emph{Lab:} re-extract the same tissue with a seaweed-suited protocol (CTAB with PVP and high salt,
+  or a polysaccharide-removal step) and compare the host fraction; ideally add a known spike-in.
+\end{itemize}
+
+\subsection{R2. The sampled material is not mostly host tissue \hfill\textcolor{acc}{likely}}
+\textbf{Idea.} ``Sampling method'' may collect more than the thallus: epiphytes, surface biofilm,
+sediment, or microbes that grew during transport or drying. Read share follows \emph{DNA mass}, not
+biomass; microbes are DNA-dense, while seaweed tissue is mostly water, cell wall and carrageenan, so a
+host-dominated weight can still give a microbe-dominated DNA pool.\\
+\textbf{Evidence.} The dominant bacteria (\textit{Salinicola}, \textit{Cobetia},
+\textit{Pseudoalteromonas}) are typical marine/seaweed surface bacteria. \textit{Stemphylium} and
+\textit{Alternaria} are terrestrial moulds typical of stored or drying plant material, not of live
+seawater samples.\\
+\textbf{Tests.}
+\begin{itemize}[leftmargin=1.2em]
+\item \emph{Lab:} ask what exactly was sampled (inner tissue, whole thallus, swab), whether it was
+  washed or surface-sterilised, and how it was stored before extraction (fresh, frozen, dried, days).
+\item \emph{Lab:} extract and sequence (or qPCR) surface-sterilised inner tissue vs a surface swab from
+  the same specimen.
+\end{itemize}
+
+\subsection{R3. Host DNA is degraded \hfill\textcolor{acc}{possible}}
+\textbf{Idea.} If host DNA was sheared or degraded (drying, nucleases, harsh lysis), many host fragments
+are short, ligate poorly or are lost in bead clean-ups.\\
+\textbf{Evidence.} Reads are short overall (median $\sim$300--400\,bp, very short for ligation
+sequencing). Host reads are not longer than bacterial reads (median 320 vs 384\,bp), and a 500\,bp
+length filter lowers the host share in passed reads (1.73\% $\rightarrow$ 1.52\%), so host reads lean
+short.\\
+\textbf{Tests.}
+\begin{itemize}[leftmargin=1.2em]
+\item \emph{Lab:} fragment-size profile of the extract (TapeStation/Bioanalyzer or gel) before library
+  prep, and the bead ratio used in clean-ups.
+\item \emph{Compute:} compare full read-length distributions of host, bacterial and fungal reads.
+\end{itemize}
+
+\subsection{R4. Host reads hide among the 40\% ``no hit'' reads \hfill\textcolor{acc}{largely ruled out}}
+\textbf{Idea.} Reads too noisy or too divergent to match could be host.\\
+\textbf{Evidence against.} Only 6 of 13{,}940 no-hit reads map to any of the five host genomes with
+minimap2, which tolerates ONT errors well. 44\% of no-hit reads have mean Q$<$7 (noise-dominated reads);
+the rest are short (median 319\,bp) with a broad GC spread.\\
+\textbf{Tests (Compute).} Search a sample of good-quality (Q$\geq$9) no-hit reads with the more sensitive
+\texttt{dc-megablast}/\texttt{blastn} against the full NCBI \texttt{nt}; assemble them (metaFlye) and
+bin by GC and coverage; look for rRNA genes (barrnap) to name the organisms.
+
+\subsection{R5. The 10.6\% ``rice'' reads are an artefact, not host and not rice \hfill\textcolor{acc}{to resolve}}
+\textbf{Evidence.} Their best hits are \textit{Oryza} assemblies at 93\% identity, but the hit covers only
+46\% of each read (median 132\,bp); fewer than 1\% of these reads are covered $\geq$80\%. The matching
+segments share a short recurring motif (\texttt{GCTGATATTGC}) and poly-A runs. A real rice
+contamination would match over the whole read. This is more likely a shared repeat or a contaminant
+sequence present in the rice assemblies, or a library-prep artefact.\\
+\textbf{Tests (Compute).} Extract the matching segments, cluster them, and search them against UniVec,
+ONT adapter/control sequences and \texttt{nt}; check whether the rest of each read matches anything.
+\emph{Lab:} were other samples (plants, rice) on the same flow cell or bench?
+
+\subsection{R6. The specimen is a different organism, or the host DNA is a contaminant \hfill\textcolor{acc}{check}}
+\textbf{Evidence.} Host reads match \textit{K.~alvarezii} and \textit{K.~striatus} nuclear contigs at
+$\sim$94\% identity (the identity of an exact match for reads of this quality), so the organism is
+\textit{Kappaphycus}-level. But a small \textit{Kappaphycus} signal could also come from carry-over from
+other samples.\\
+\textbf{Tests.} \emph{Lab:} morphological identification and a barcode PCR (COI-5P or rbcL, Sanger) on
+the specimen. \emph{Compute:} check whether host coverage is spread evenly over the nuclear genome
+(expected for real tissue) or concentrated in high-copy loci.
+
+\subsection{R7. Run, multiplexing or analysis effects \hfill\textcolor{acc}{minor}}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Basecaller, trimming, filters:} ruled out. The host total differs by less than 0.03 points
+  across basecallers and trim; quality and length filters do not change the total (passed and failed
+  are both counted).
+\item \textbf{Artefact reads:} the 719--811 reads $>$50\,kb (Q$\approx$4) per run are not classified.
+  Even if all were host, the share would rise by at most 2 points. \emph{Compute:} classify them.
+\item \textbf{Barcodes:} if the run was multiplexed, reads from other barcodes or barcode bleed would
+  dilute the host. \emph{Lab:} confirm whether the flow cell carried other samples.
+\item \textbf{Size of the run:} 35{,}640 reads is small. It is enough to estimate a 1.4\% share
+  precisely (Kraken2 $\pm$0.1 points), but not to assemble the host.
+\end{itemize}
+
+\section{Will BLAST on all reads increase the host share?}\label{sec:blast}
+
+\begin{caution}
+\textbf{No.} Running BLAST on every read (now under way for \texttt{core\_nt\_host}) replaces a
+2{,}000-read sample with all reads. That \emph{removes sampling noise}; it does not make BLAST find
+reads it could not find before. The expected result is $\sim$1.4\%.
+\end{caution}
+
+\begin{itemize}[leftmargin=1.2em]
+\item The 2{,}000-read BLAST samples and Kraken2 on every read already agree ($\sim$1.4--1.6\%).
+\item Megablast finds host reads easily when the host genome is in the database: host hits cover 90\% of
+  each read at 94\% identity. Reads that are host are not being missed by the search.
+\item minimap2 against the host genomes, a more error-tolerant test, still finds host in 0.9\% (strict)
+  to 3.7\% (any alignment) of reads.
+\item More sensitive BLAST modes (\texttt{dc-megablast}, \texttt{blastn}) could rescue a few very noisy
+  host reads, but cannot exceed that 3.7\% ceiling by much. They take days on \texttt{core\_nt}.
+\end{itemize}
+
+A higher host fraction can only come from a different \emph{extract or sample}, not from a different
+search of these reads.
+
+\section{Suggested order}
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{Ask the lab} (no cost): what was sampled and how, washing/sterilisation, storage, extraction
+  kit and protocol, DNA QC values (A260/230, Qubit, fragment size), and whether the flow cell was
+  multiplexed. This alone may explain R1--R3 and R7.
+\item \textbf{qPCR host vs 16S on the existing extract} (R1, R2): confirms whether the extract itself
+  is microbe-dominated.
+\item \textbf{Barcode PCR of the specimen} (R6).
+\item \textbf{Compute checks} (R4, R5, R7): identify the ``rice'' segment; classify artefact reads;
+  sensitive search and assembly of good-quality no-hit reads.
+\item If the lab needs host DNA, \textbf{re-extract} with a seaweed protocol on surface-cleaned inner
+  tissue, and sequence again.
+\end{enumerate}
+
+\vspace{0.3em}
+{\small\textbf{Files.} Per-combination host table:
+\texttt{\textasciitilde/tmp/host\_by\_condition/host\_pct\_of\_total\_reads.tsv};
+read-level evidence (Dorado hac, untrimmed):
+\texttt{\textasciitilde/tmp/host\_low\_evidence/}; full BLAST of all reads:
+\texttt{\textasciitilde/dna\_data/FYP/host\_blast\_all\_2026-12-22/}.}
+
+\end{document}

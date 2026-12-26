@@ -8,7 +8,8 @@ Each read's best hit is put in a group. Labelled databases (build_blast_db.py
 writes 'group|original_id') give the group directly. Unlabelled databases such
 as NCBI core_nt give a taxid (13th column, staxids); with --taxonomy the
 taxid is placed in host (under --host-taxid, default 3118 = Ulva),
-other_green_algae (Viridiplantae), other_eukaryota, bacteria, archaea, viruses. The key number for RQ1 is the share of
+land_plants (Embryophyta, e.g. rice contamination), other_green_algae (the rest of
+Viridiplantae: Chlorophyta, charophyte algae), fungi, other_eukaryota, bacteria, archaea, viruses. The key number for RQ1 is the share of
 FAILED reads whose best hit is the host, compared with PASSED reads.
 
 Usage:
@@ -20,8 +21,11 @@ from collections import Counter
 
 from fyp_lib import write_results
 
+# First match wins, so a clade must come before the clade that contains it
+# (land plants 3193 sit inside Viridiplantae 33090; fungi 4751 inside Eukaryota 2759).
 GROUP_TAXA = [("bacteria", "2"), ("archaea", "2157"), ("viruses", "10239"),
-              ("other_green_algae", "33090"), ("other_eukaryota", "2759")]
+              ("land_plants", "3193"), ("other_green_algae", "33090"),
+              ("fungi", "4751"), ("other_eukaryota", "2759")]
 
 
 def load_parents(tax_dir):

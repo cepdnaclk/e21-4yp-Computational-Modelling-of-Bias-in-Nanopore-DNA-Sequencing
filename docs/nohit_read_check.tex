@@ -1,0 +1,127 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[margin=1.7cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{booktabs,tabularx,array}
+\usepackage{xcolor,listings,enumitem,titlesec,fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tcolorbox}
+\definecolor{acc}{HTML}{1F5F8B}
+\definecolor{codebg}{HTML}{F4F6F8}
+\definecolor{good}{HTML}{E5F4E4}
+\definecolor{warn}{HTML}{F9EEDA}
+\definecolor{bad}{HTML}{F8E1E1}
+\titleformat{\section}{\large\bfseries\color{acc}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{0.9em}{0.35em}
+\setlength{\parskip}{0.3em}\setlength{\parindent}{0pt}\setlength{\emergencystretch}{3em}
+\setlist{itemsep=0.15em,topsep=0.25em}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},frame=single,rulecolor=\color{codebg},
+  breaklines=true,columns=fullflexible,keepspaces=true,showstringspaces=false,upquote=true,language=bash}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}\renewcommand{\arraystretch}{1.12}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize The no-hit read check, explained}\fancyfoot[R]{\footnotesize\thepage}
+\newtcolorbox{keypoint}{colback=good,colframe=good,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{caution}{colback=warn,colframe=warn,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{problem}{colback=bad,colframe=bad,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+\begin{document}
+{\LARGE\bfseries\color{acc} The no-hit read check, explained}\\[0.3em]
+{\large What the protein-level analysis does, why we need it, and how to read the results}\\[0.2em]
+{\small e21-4yp Computational Modelling of Bias in Nanopore DNA Sequencing \textbullet{} 25 December 2026}
+
+\vspace{0.4em}
+\begin{keypoint}
+\textbf{In short.}
+\begin{itemize}[leftmargin=1.2em]
+\item Of 34{,}831 reads (Dorado SUP, no trimming), \textbf{13{,}626 (39\%) matched nothing} in our DNA database. We want to know what they are, and whether seaweed DNA is hiding among them.
+\item \textbf{Yes, this is a protein-level analysis.} We still start from DNA reads. The software translates them into protein on the computer and compares them with known proteins. No protein was sequenced.
+\item Proteins change more slowly than DNA, so this can recognise \textbf{distant relatives} that the DNA search misses.
+\item \textbf{Status when written:} the job is running. Results from a small test database are in Section~\ref{sec:early}; the full result is not in yet.
+\end{itemize}
+\end{keypoint}
+
+\section{Why compare proteins instead of DNA?}
+Three DNA letters (a codon) code for one amino acid, and several codons can mean the same amino acid. Two species can therefore have different DNA but the same protein:
+
+\begin{center}\begin{tabular}{@{}lll@{}}\toprule
+& DNA & Protein\\\midrule
+Species A & \texttt{ATG GCT GAA AAA CTG} & \texttt{M A E K L}\\
+Species B & \texttt{ATG GCA GAG AAG TTA} & \texttt{M A E K L}\\\midrule
+Identity & 10 of 15 letters (67\%) & 5 of 5 (100\%)\\\bottomrule
+\end{tabular}\end{center}
+
+Our DNA search (megablast) is built for close matches and would normally miss a relative this different. A protein search can still find it. This matters if a read comes from a species whose genome nobody has sequenced.
+
+\section{What the job does}
+\begin{enumerate}
+\item \textbf{Profile the reads.} Measure length, quality, GC content and repetitive sequence, to see whether the no-hit reads are simply poor data.
+\item \textbf{Compare no-hit reads with each other} (minimap2). Many overlapping reads would suggest one abundant organism that is missing from the databases.
+\item \textbf{Download UniRef50} (9.2\,GB), a broad set of known proteins from UniProt, grouped so that similar proteins (50\% identity or more) share one entry. The file is checked against its official checksum.
+\item \textbf{Search} with DIAMOND \texttt{blastx}. It translates each read in all six reading frames (three per strand) and looks for matching proteins. Nanopore reads often gain or lose a letter, which shifts the frame, so we use a setting that tolerates this (\texttt{-F 15}).
+\item \textbf{Name the likely source.} If a read's best hits disagree, it gets the most specific group they all share, such as ``Bacteria'', rather than a guessed species.
+\end{enumerate}
+
+\subsection*{The control reads}
+The same search is run on reads where we already know what to expect:
+
+\begin{tabularx}{\textwidth}{@{}L{3.6cm}L{1.5cm}Y@{}}\toprule
+Read set & Reads & What it tells us\\\midrule
+No-hit reads & 13{,}626 & The question itself\\
+Known host reads & 488 & How often this method can recognise \textit{Kappaphycus}\\
+Known bacterial reads & 2{,}000 & How often it recognises an ordinary microbe\\
+Reversed no-hit reads & 2{,}000 & False alarms: these are real reads written backwards, so they should match nothing\\\bottomrule
+\end{tabularx}
+
+\section{Early results}\label{sec:early}
+These come from a test on \textbf{Swiss-Prot}, a much smaller protein database. Expect the numbers to change with UniRef50.
+
+\begin{tabularx}{\textwidth}{@{}Yrrr@{}}\toprule
+Read set & Reads & With protein match & Share\\\midrule
+No-hit, passed Q9 & 6{,}019 & 808 & 13.4\%\\
+No-hit, failed Q9 & 7{,}607 & 127 & 1.7\%\\
+Known host, passed Q9 & 419 & 117 & 27.9\%\\
+Known bacteria, passed Q9 & 1{,}671 & 959 & 57.4\%\\
+Reversed (passed + failed) & 2{,}000 & 1 & 0.05\%\\\bottomrule
+\end{tabularx}
+
+\begin{itemize}
+\item \textbf{The method is trustworthy:} only 1 of 2{,}000 reversed reads matched.
+\item \textbf{Over half of the no-hit reads (56\%) failed Q9.} Their median quality is Q5.7, roughly one error in every four letters, so many may be unmatched just because of errors.
+\item \textbf{The passed no-hit reads have good quality} (median Q12.3) but are short: median 320 letters, and 43\% are under 300.
+\item \textbf{Where they matched, it was mostly bacteria (390) and fungi (311).} None matched red algae.
+\item \textbf{Few no-hit reads overlap each other:} only 340 have an overlap of 500 letters or more. Short reads cannot pass that limit, so this is weak evidence against one abundant unknown organism.
+\end{itemize}
+
+\begin{caution}
+\textbf{Do not rule out host from the test.} Swiss-Prot has few algal proteins. Even among the 419 known host reads, only 17 were labelled red algae, while 70 were labelled bacteria. Always compare the no-hit result with the known-host control.
+\end{caution}
+
+\section{How to read the final result}
+\begin{tabularx}{\textwidth}{@{}L{5.2cm}Y@{}}\toprule
+If the passed no-hit reads are\dots & It suggests\dots\\\midrule
+Mostly bacteria or fungi & Microbes without a close sequenced relative. The low host share stands.\\
+Red algae, at a rate close to the known-host control & Host DNA was missed by the DNA search. The host share must be revised upwards.\\
+Another alga or plant group & The sample may contain a different species. Ask the lab to confirm its identity.\\
+Mostly still unmatched & Undetermined: non-coding DNA, very short reads, errors or unknown organisms.\\\bottomrule
+\end{tabularx}
+
+\section{What it cannot tell us}
+\begin{itemize}
+\item \textbf{It only sees genes.} DNA that does not code for protein cannot match, and seaweed genomes contain a lot of it. ``No protein match'' does not mean ``not seaweed''.
+\item \textbf{Short or error-filled reads} may not hold enough protein to match.
+\item \textbf{It gives broad groups, not reliable species.} UniRef50 entries often combine many species.
+\item \textbf{It covers one read set} (Dorado SUP, no trimming), without the 811 artefact reads over 50\,kb.
+\item \textbf{It cannot explain the cause.} Whether the sample, extraction or storage lowered the host share is a question for the lab.
+\end{itemize}
+
+\section{Checking the job}
+\begin{lstlisting}
+cd ~/dna_data/FYP/nohit_check_2026-12-25
+tail run.log                  # finished when it says "all done"
+cat uniref50.summary.txt      # the final result
+setsid nohup ./run.sh > run.log 2>&1 < /dev/null &   # continue after a reboot
+\end{lstlisting}
+{\small \textbf{Sources} (same folder): \texttt{profile\_by\_group.tsv} (quality, length), \texttt{sprot.by\_group.tsv} (test results), \texttt{overlaps.paf} (overlaps). Tools: DIAMOND 2.2.9, minimap2, dustmasker. Search cut-off: E-value $10^{-5}$.}
+\end{document}

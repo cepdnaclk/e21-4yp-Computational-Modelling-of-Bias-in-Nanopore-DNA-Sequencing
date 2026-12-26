@@ -1,0 +1,228 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{booktabs,tabularx,array}
+\usepackage{xcolor,listings,enumitem,titlesec,fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tcolorbox}
+\definecolor{acc}{HTML}{1F5F8B}
+\definecolor{codebg}{HTML}{F4F6F8}
+\definecolor{good}{HTML}{E5F4E4}
+\definecolor{warn}{HTML}{F9EEDA}
+\definecolor{bad}{HTML}{F8E1E1}
+\titleformat{\section}{\large\bfseries\color{acc}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\setlength{\parskip}{0.45em}\setlength{\parindent}{0pt}\setlength{\emergencystretch}{3em}
+\setlist{itemsep=0.15em,topsep=0.25em}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},frame=single,rulecolor=\color{codebg},
+  breaklines=true,breakatwhitespace=false,columns=fullflexible,keepspaces=true,showstringspaces=false,
+  xleftmargin=0.3em,xrightmargin=0.3em,aboveskip=0.5em,belowskip=0.6em,upquote=true,language=bash,
+  literate={-}{{\char45}}1 {~}{{\char126}}1}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}\renewcommand{\arraystretch}{1.25}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize Failure case: NCBI taxonomy download}\fancyfoot[R]{\footnotesize\thepage}
+\newtcolorbox{keypoint}{colback=good,colframe=good,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{caution}{colback=warn,colframe=warn,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+\newtcolorbox{problem}{colback=bad,colframe=bad,boxrule=0pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+\begin{document}
+
+{\LARGE\bfseries\color{acc} Failure case: the NCBI taxonomy download that never finished}\\[0.3em]
+{\large Why \texttt{taxdump.tar.gz} failed its checksum 12 times in a row during the \texttt{standard\_host} build}\\[0.2em]
+{\small e21-4yp Computational Modelling of Bias in Nanopore DNA Sequencing \textbullet{} 20 December 2026}
+
+\vspace{0.4em}
+\begin{keypoint}
+\textbf{Short answer.}
+\begin{itemize}[leftmargin=1.2em]
+\item NCBI rewrites \texttt{pub/taxonomy/taxdump.tar.gz} (and its \texttt{.md5}) \textbf{every hour, at about
+  half past the hour}. The file is not static.
+\item Our downloader (\texttt{bin/k2\_resume.py}) treated it as static in two ways:
+  \begin{enumerate}[leftmargin=1.4em]
+  \item it \textbf{read NCBI's MD5 once}, when the process started, and compared every later download with that
+    old value, so no download after the first hourly rewrite could ever pass;
+  \item it \textbf{resumed} broken downloads with an HTTP Range request without checking that the file was
+    still the same version, so downloads that ran across a rewrite were pieces of two versions joined together.
+  \end{enumerate}
+\item The network cuts our connections every few minutes, which forced 2--5 resumes per download and made
+  the second problem likely. But the network did \textbf{not} damage the bytes: the HTTPS certificate is NCBI's
+  own and verified.
+\item \textbf{Workaround applied:} the build now uses the taxonomy already downloaded for refset\_v3 (same
+  day). \textbf{Proper fix (not yet applied):} reload the MD5 on every attempt and send \texttt{If-Range}
+  on resume, or download a static monthly archive instead.
+\end{itemize}
+\end{keypoint}
+
+\section{Context}
+The \texttt{standard\_host} target of \texttt{bin/download\_databases.sh} rebuilds the official Kraken2
+Standard-8, Standard-16 and PlusPFP-16 databases from NCBI RefSeq and adds the candidate host genomes
+(Solieriaceae, \textit{Ulva}, \textit{Caulerpa}). All three share one download in
+\texttt{refdb/\_k2\_refseq}. Its first step is \texttt{k2 download-taxonomy {-}{-}skip-maps}, which fetches
+\texttt{taxdump.tar.gz} (about 89~MB) and extracts \texttt{names.dmp} and \texttt{nodes.dmp}.
+
+On this server, connections to NCBI are cut every few minutes and run at roughly 16--35~KB/s each. Plain
+\texttt{k2} cannot resume, so \texttt{bin/k2\_resume.py} wraps it: it downloads to \texttt{<file>.part},
+resumes broken downloads from the last byte (HTTPS Range request), and renames the file only when its size
+and MD5 match NCBI's. The watchdog \texttt{bin/watch\_db\_build.sh} restarts a target only when it makes no
+progress (no CPU time and no new bytes for 45~minutes).
+
+\section{What happened}
+From 06:29 to 13:36 UTC on 20 December the taxonomy step downloaded the whole file 12 times. Each time it
+reached the full size, failed the MD5 check, deleted the file and started again. The watchdog saw bytes
+arriving the whole time, so it reported the target as \emph{running} and never intervened. About 7~hours
+were lost before the loop was noticed.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{@{}rllcL{4.6cm}l@{}}
+\toprule
+\# & Start & MD5 fail & Resumes & Size reported by NCBI (bytes) & Ran past :30? \\
+\midrule
+1  & 06:29 & 07:05 & 3 & 89446054 at start; \textbf{89446165} at all three resumes & yes (06:30) \\
+2  & 07:05 & 07:43 & 3 & 89446165, 89446165, \textbf{89446154}     & yes (07:30) \\
+3  & 07:43 & 08:19 & 3 & 89446154                                  & no \\
+4  & 08:19 & 08:54 & 2 & \textbf{89446587}                         & yes (08:30) \\
+5  & 08:54 & 09:29 & 3 & 89446587                                  & no \\
+6  & 09:30 & 10:05 & 3 & \textbf{89446213}                         & no \\
+7  & 10:05 & 10:40 & 5 & 89446213 $\times$3, \textbf{89446077} $\times$2 & yes (10:30) \\
+8  & 10:40 & 11:17 & 3 & 89446077                                  & no \\
+9  & 11:17 & 11:52 & 5 & 89446077, \textbf{89445957} $\times$4     & yes (11:30) \\
+10 & 11:52 & 12:25 & 3 & 89445957                                  & no \\
+11 & 12:25 & 12:58 & 3 & \textbf{89446204}                         & yes (12:30) \\
+12 & 12:59 & 13:35 & 4 & 89446204 $\times$3, \textbf{89446144}     & yes (13:30) \\
+\bottomrule
+\end{tabular}
+\caption{The 12 failed downloads (times UTC, from \texttt{databases/build\_standard\_host\_2026-12-19.log}).
+Bold = a size not seen before. Every attempt produced a different MD5; none matched.}
+\end{table}
+
+\section{How the cause was found}
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{Different MD5 every time.} The 12 failed files had 12 different MD5 sums. So this was not
+  NCBI serving one bad file, and not a fixed bug that corrupts the same way each time.
+\item \textbf{Network corruption ruled out.} HTTPS authenticates every byte: altered data makes the
+  connection fail, it is not silently written to disk. The only way round this is a proxy that intercepts
+  TLS with its own certificate. \texttt{openssl s\_client} showed NCBI's real certificate
+  (\texttt{CN=*.ncbi.nlm.nih.gov}, issued by GoDaddy, verify return code 0), so there is no such proxy.
+\item \textbf{The file size kept changing.} The log records the size NCBI reported before each resume.
+  There were 9 different sizes in 7 hours (89,446,054 at 06:29, then 8 more), and each new size first
+  appeared at about half past an hour (06:34, 07:34, 08:34, 10:34, 11:34, 12:33, 13:34; 09:45 only because no resume happened between 09:30
+  and 09:45).
+\item \textbf{NCBI confirms it.} A \texttt{HEAD} request at 14:40 UTC returned \texttt{Last-Modified:
+  14:30:02} for \texttt{taxdump.tar.gz} (89,446,049 bytes, yet another size) and \texttt{14:30:38} for
+  \texttt{taxdump.tar.gz.md5}. NCBI sends no \texttt{ETag} header for these files.
+\item \textbf{Reading the code.} In \texttt{resume\_download()} the MD5 dictionary is filled only
+  \texttt{if filename not in md5}, i.e.\ once per process. The whole 06:29--13:36 run was one process, so
+  every attempt was compared with the MD5 read at 06:29, which belonged to the 05:30 version.
+\end{enumerate}
+
+\section{Root cause}
+\begin{problem}
+\textbf{1. Stale checksum (explains every failure).} The MD5 was read at 06:29, from the 05:30 version. That
+version was replaced at 06:30, one minute later, and never served again. From then on no download could
+match, however clean. Attempts 3, 5, 6, 8 and 10 ran entirely inside one hourly version and still failed;
+this is the only explanation for them.
+
+\textbf{2. Resume across a rewrite (explains why the files were also damaged).} 7 of the 12 attempts were
+running at half past the hour. When the connection dropped, the resume asked for ``bytes $X$ to the end''
+of \emph{whatever version NCBI had at that moment}. The result was the start of one version joined to the
+end of another, a file that matches no version at all. The code checked only that the size had not grown
+past the new size; it never checked that the file was the same one.
+\end{problem}
+
+The slow, unstable network is what turned these two bugs into an endless loop: a download takes about 35
+minutes and is broken 2--5 times, so most downloads straddle an hourly rewrite, and none can finish in one
+connection.
+
+\begin{caution}
+\textbf{Why the watchdog did not help.} It looks for \emph{stalls} (no CPU, no bytes). A loop that keeps
+downloading and discarding the same file looks perfectly healthy to it. A watchdog should also count
+repeated failures of the same file, e.g.\ give up after 3 MD5 mismatches in a row.
+\end{caution}
+
+\section{What is and is not affected}
+\begin{tabularx}{\linewidth}{@{}L{4.4cm}Y@{}}
+\toprule
+File & Risk \\
+\midrule
+Genome FASTA files (\texttt{GCF\_*.fna.gz}) & \textbf{Safe.} Released genome files are never rewritten in place,
+  so resuming them is correct and their MD5 stays valid. This is why the archaea library finished. \\
+\texttt{assembly\_summary.txt} & \textbf{Changes often} and has no MD5 on the server, so a resume across a
+  change cannot be detected. Low impact (it is only the list of genomes), but the same fix applies. \\
+\texttt{taxdump.tar.gz} & Rewritten every hour: the case in this report. \\
+\bottomrule
+\end{tabularx}
+
+\textbf{Earlier FTP failures are a separate question.} Before the HTTPS resume was added (19 December,
+19:40--20:09 UTC), plain \texttt{k2} downloads over FTP also failed their MD5. Some of those may be the
+same stale-checksum effect, but they did not cross a half-hour boundary, and the UniVec\_Core file that
+arrived at about twice its real size points to a different problem (possibly a transfer in text mode
+rather than binary). That was not investigated further; the note ``FTP is corrupted by the network'' should
+be treated as unproven.
+
+\section{Workaround applied (20 December, 13:39 UTC)}
+\begin{enumerate}[leftmargin=1.4em]
+\item Stopped the watchdog and the \texttt{standard\_host} process tree.
+\item Copied \texttt{names.dmp} and \texttt{nodes.dmp} from \texttt{refdb/refset\_v3/kraken2/taxonomy/}
+  (downloaded from NCBI at 06:07 UTC the same day) into \texttt{refdb/\_k2\_refseq/taxonomy/}; \texttt{cmp}
+  confirmed identical copies. Provenance is in \texttt{\_k2\_refseq/taxonomy/TAXONOMY\_SOURCE.txt}.
+\item Created \texttt{\_k2\_refseq/.done\_taxonomy} so the build skips the download.
+\item Moved the failed partial files to \texttt{\_k2\_refseq/\_failed\_taxdump\_20261220/} (safe to delete).
+\item Restarted the watchdog; \texttt{standard\_host} went straight on to the bacteria library.
+\end{enumerate}
+Consequence: the three \texttt{*\_host} databases and refset\_v3 share one taxonomy snapshot, which is
+convenient for comparing them.
+
+\section{Proper fix (not yet applied)}
+Any one of these would have prevented the loop; the first two together make the downloader correct for
+files that change.
+
+\textbf{(a) Reload the MD5 on every attempt}, not once per process, and only accept an MD5 file that is
+not older than the data file (NCBI writes it about 36 seconds later).
+
+\textbf{(b) Make resumes conditional.} Record the \texttt{Last-Modified} value when a download starts and
+send it back with every resume. If the file has changed, the server ignores the Range and sends the whole
+new file (HTTP 200), which the existing code already handles by truncating the \texttt{.part} file:
+\begin{lstlisting}[language=Python]
+# _Https.fetch(): resume only if the file is still the version we started
+headers = {}
+if offset:
+    headers = {"Range": "bytes={}-".format(offset), "If-Range": last_modified}
+c.request("GET", path, headers=headers)
+r = c.getresponse()
+if offset and r.status == 200:   # file changed (or Range ignored): start again from byte 0
+    out.seek(0); out.truncate()
+\end{lstlisting}
+
+\textbf{(c) Download a file that never changes.} NCBI keeps monthly snapshots in
+\texttt{pub/taxonomy/taxdump\_archive/} (e.g.\ \texttt{taxdmp\_2026-12-01.zip}, 80.6~MB, last modified
+1 December). A static file can be resumed safely any number of times, and a named monthly snapshot is
+also easier to cite in the methods than ``whatever NCBI had that hour''.
+
+\textbf{(d) Make the watchdog notice loops:} stop and report after a few consecutive MD5 failures of the
+same file, instead of only looking for stalls.
+
+\section{Lessons}
+\begin{itemize}[leftmargin=1.2em]
+\item Before resuming a download, check whether the remote file can change. ``Latest'' files on NCBI
+  (taxonomy, assembly summaries, accession maps) are rewritten in place.
+\item A checksum is only useful if it belongs to the same version as the data. Fetch them together.
+\item ``Bytes are arriving'' is not progress. Monitor outcomes (files saved), not activity.
+\item When the same download fails with a different checksum each time, suspect the source changing
+  before blaming the network, especially over HTTPS.
+\end{itemize}
+
+\section*{Files}
+\begin{tabularx}{\linewidth}{@{}L{9.2cm}Y@{}}
+\toprule
+\texttt{bin/k2\_resume.py} & resuming wrapper around \texttt{k2} (contains both bugs) \\
+\texttt{bin/watch\_db\_build.sh} & watchdog for the v3 builds \\
+\texttt{bin/download\_databases.sh} (\texttt{standard\_host}) & build target; \texttt{.done\_*} markers \\
+\texttt{databases/build\_standard\_host\_2026-12-19.log} & download log (attempt timings and sizes) \\
+\texttt{databases/watch\_v3\_host\_2026-12-19.log} & watchdog log \\
+\texttt{refdb/\_k2\_refseq/taxonomy/TAXONOMY\_SOURCE.txt} & provenance of the taxonomy now used \\
+\bottomrule
+\end{tabularx}
+
+\end{document}

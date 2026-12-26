@@ -24,7 +24,8 @@ fast5:
 threads: 16
 gpu_device: cuda:all
 taxonomy: /home/induwara/dna_data/FYP/databases/taxonomy     # NCBI taxdump used by every classifier summary
-host_taxid: "3118"     # genus Ulva: counted as "host" when BLAST hits are grouped by taxonomy (core_nt)
+host_taxid: "31441"    # family Solieriaceae (Kappaphycus, Eucheuma, ...): counted as "host" when BLAST hits are grouped by
+                       # taxonomy (core_nt, core_nt_host). Was 3118 (genus Ulva) until 2026-12-20; host_check showed the host is Kappaphycus.
 
 # Fixed settings: recorded in every metadata.json but not varied.
 qc_constants:
@@ -103,11 +104,11 @@ analyses:
     classifier: [kraken2, krakenuniq, centrifuge, centrifuger, kaiju, metabuli, ganon, taxor, kmcp, sylph, diamond, megan]
     # reference database (content) = its own factor; a classifier x refdb pair runs where that
     # classifier has a database for it (resources.refdbs.<refdb>.classifiers)
-    refdb: [refset, refset_nohost, refset_v2, refset_v2_nohost, standard_8gb, standard_16gb, pluspfp_16gb]
+    refdb: [refset, refset_nohost, refset_v2, refset_v2_nohost, refset_v3, refset_v3_nohost, standard_8gb, standard_16gb, pluspfp_16gb]
     confidence: [0, 0.1, 0.5]          # Kraken2 --confidence (kraken2 only)
   blast:
     blast_tool: [megablast, dc-megablast, blastn, minimap2, diamond, last, mmseqs2]
-    refdb: [refset, refset_nohost, refset_v2, refset_v2_nohost, core_nt]   # core_nt: NCBI nucleotide (blastn family), as in the lab protocol
+    refdb: [refset, refset_nohost, refset_v2, refset_v2_nohost, refset_v3, refset_v3_nohost, core_nt, core_nt_host]   # core_nt(_host): NCBI nucleotide (blastn family only), as in the lab protocol
 
 resources:
   basecallers:
@@ -169,6 +170,18 @@ resources:
       root: /home/induwara/dna_data/FYP/databases/refdb/refset_v2_nohost
       classifiers: [kraken2, krakenuniq, centrifuge, centrifuger, kaiju, metabuli, ganon, taxor, kmcp, sylph, diamond, megan]
       search: /home/induwara/dna_data/FYP/databases/refdb/refset_v2_nohost/search/refdb
+    # refset_v3 / refset_v3_nohost: refset_v2 + red/green algae organelles + candidate host sets (Solieriaceae, Ulva,
+    # Caulerpa; refset_v3_genomes/candidates.tsv). 2,412 genomes (917 algae, 1,396 bacteria, 82 fungi, 17 host).
+    # Built 2026-12-20 with Kraken2 + read-search databases only; levels of analyses.classify.refdb and
+    # analyses.blast.refdb since 2026-12-20.
+    refset_v3:
+      root: /home/induwara/dna_data/FYP/databases/refdb/refset_v3
+      classifiers: [kraken2]
+      search: /home/induwara/dna_data/FYP/databases/refdb/refset_v3/search/refdb
+    refset_v3_nohost:  # the same without the 17 host genomes
+      root: /home/induwara/dna_data/FYP/databases/refdb/refset_v3_nohost
+      classifiers: [kraken2]
+      search: /home/induwara/dna_data/FYP/databases/refdb/refset_v3_nohost/search/refdb
     standard_8gb:   # Kraken2 Standard (RefSeq archaea, bacteria, viral, plasmid, human) capped at 8 GB
       root: /home/induwara/dna_data/FYP/databases/refdb/standard_8gb
       classifiers: [kraken2]
@@ -182,3 +195,9 @@ resources:
       root: /home/induwara/dna_data/FYP/databases/refdb/core_nt
       classifiers: []
       search: /home/induwara/dna_data/FYP/databases/refdb/core_nt/search/core_nt
+    core_nt_host:    # core_nt (unchanged) + candidate host sequences (Solieriaceae, Ulva, Caulerpa; nuclear + plastid +
+                     # mitochondrial) as one BLAST alias; bin/download_databases.sh core_nt_host, built 2026-12-20.
+                     # Level of analyses.blast.refdb since 2026-12-20 (blastn family only: no minimap2/diamond/last/mmseqs2 index).
+      root: /home/induwara/dna_data/FYP/databases/refdb/core_nt_host
+      classifiers: []
+      search: /home/induwara/dna_data/FYP/databases/refdb/core_nt_host/search/core_nt_host

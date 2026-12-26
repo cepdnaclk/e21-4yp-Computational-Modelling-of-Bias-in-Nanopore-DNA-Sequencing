@@ -26,7 +26,7 @@ params.blast = [subsample: 2000, seed: 11, evalue: '1e-5', max_target_seqs: 5]
 // Bracken after every kraken2 node whose database has database<read_len>mers.kmer_distrib (Kraken2
 // standard_* / pluspfp_*; not the custom refsets). Workplan: read length 150, genus and species.
 params.bracken = [read_len: 150, threshold: 10, levels: 'G S']
-params.host_taxid = '3118'   // genus Ulva: the host clade when grouping taxonomy-based hits
+params.host_taxid = '31441'  // family Solieriaceae (Kappaphycus): the host clade when grouping taxonomy-based hits (was 3118 Ulva)
 
 
 process INVENTORY {
